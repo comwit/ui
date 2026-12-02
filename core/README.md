@@ -36,10 +36,11 @@ import { fade, fly } from '@comwit/ui/motion'
 </ul>
 ```
 
-- A child that appears plays `in`. A child React removes stays on screen until `out` has played. If its key returns before it has gone (an undo, a filter switched back), the exit turns around from where it is.
+- A child that appears plays `in`. A removed child stays mounted, with its state, until `out` has played. If its key returns before it has gone (an undo, a filter switched back), the exit turns around from where it is, and what was typed or scrolled inside it is still there.
 - With `layout`, the remaining children spring to their new places: a grid closing a gap, a reordered list, a flex container switching between row and column. The container springs to its new size, so what follows it does not jump. `layout="size"` also scales the children from their old size.
 - `Presence` renders a `display: contents` wrapper, so it does not take part in layout. `asChild` makes your own element the host.
-- `initial` plays `in` on first render, `spring` sets the layout spring, `reducedMotion` overrides `prefers-reduced-motion`, and `onExitComplete` reports each removed element.
+- `mode="wait"` holds new children back until the leaving ones have gone, `stagger` spaces out children that appear together, `initial` plays `in` on first render, `spring` sets the layout spring, `reducedMotion` overrides `prefers-reduced-motion`, and `onExitComplete` fires when the last exit has finished. `useIsPresent()` tells a child that it is on its way out.
+- `useLayoutId(id)` moves one thing between elements in different places, such as the underline under the active tab.
 
 `@comwit/ui/motion` is the engine underneath, with no React and no dependencies: the spring integrator, Web Animations playback, the `fade`, `fly`, `scale`, `blur` and `collapse` transitions, FLIP layout animation, and `createMotionGroup` for use outside React. See [src/motion/README.md](src/motion/README.md).
 

@@ -36,6 +36,8 @@ export * from './presence-animation'
 // in/out transitions. The transitions (fade, fly, scale, blur, collapse) and the framework-free engine underneath
 // (springs, WAAPI playback, FLIP) are the @comwit/ui/motion subpath.
 export * from './presence'
+// One thing drawn in different places (a tab underline, a selection highlight): what Motion calls layoutId.
+export * from './layout-id'
 export type { Transition, TransitionConfig } from './motion/transition'
 export type { LayoutMode } from './motion/layout'
 

@@ -33,6 +33,8 @@ export interface SpringAnimationOptions {
    * requestAnimationFrame callback, where the pose has not been painted yet.
    */
   advance?: boolean
+  /** Hold the first frame for this many ms before playing, as for the later children of a staggered entrance. */
+  delay?: number
   rest?: SpringRest
 }
 
@@ -70,6 +72,7 @@ function settled(to: readonly number[]): SpringAnimation {
 
 export function animateSpring(element: Element, options: SpringAnimationOptions): SpringAnimation {
   const { spring, from, to, velocity, frame, fill = 'both', composite, advance, rest } = options
+  const delay = Math.max(0, options.delay ?? 0)
   if (!canAnimate(element)) return settled(to)
 
   const track: SpringTrack = simulateSpring(spring, from, to, velocity, rest)
@@ -83,16 +86,17 @@ export function animateSpring(element: Element, options: SpringAnimationOptions)
     easing: 'linear',
     fill,
     ...(composite ? { composite } : null),
+    ...(delay ? { delay } : null),
   })
   if (advance) animation.currentTime = Math.min(FRAME_MS, track.duration)
   let cancelled = false
   return {
     to,
-    duration: track.duration,
+    duration: track.duration + delay,
     sample: () =>
       cancelled
         ? { position: [...to], velocity: to.map(() => 0) }
-        : sampleSpring(track, Number(animation.currentTime ?? 0)),
+        : sampleSpring(track, Number(animation.currentTime ?? 0) - delay),
     finished: animation.finished.then(
       () => true,
       () => false

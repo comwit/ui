@@ -11,6 +11,7 @@ Values are computed by a spring integrator and played through the Web Animations
 | `transition.ts` | Enter/exit transitions as `style(t)`, with the `fade`, `fly`, `scale`, `blur` and `collapse` presets.                                                    |
 | `layout.ts`     | Measures layout boxes and springs an element from its old box to its new one (FLIP).                                                                     |
 | `group.ts`      | `createMotionGroup(host, …)` drives one host's children: appear, leave, return and move, and the container's own size.                                   |
+| `shared.ts`     | `shareLayout(element, id)` moves one thing between elements in different places (a tab underline).                                                       |
 
 ## Rules the engine follows
 
@@ -93,6 +94,64 @@ run = animateSpring(element, {
 })
 ```
 
+## Driven by a framework
+
+A framework that can keep a leaving component mounted does not need the node to be put back. It tells the group instead:
+
+```ts
+group.leave([element], () => unmount()) // plays the exit in place; the element stays until you remove it
+group.stay([element]) // wanted again: plays back in from where it is
+group.flush()
+```
+
+The element keeps its state and its DOM the whole time, so an exit that turns around loses nothing. This is what the React `Presence` does for every child whose elements it can find; children it cannot place fall back to the observer.
+
+Other options the bindings pass through: `stagger` (seconds between children that appear in one change), `onExitsComplete` (the last leaving child has finished), and `initial`.
+
+When the host is a wrapper without a box, the container's other children are tracked for layout too. They never enter or leave, but a change to the host's children moves them with a spring like the rest.
+
+## One thing in different places
+
+```ts
+import { shareLayout } from '@comwit/ui/motion'
+
+const release = shareLayout(underline, 'tabs') // when the element is attached
+release() // right before it is removed
+```
+
+The element attached under an id starts at the box the previous element of that id was drawn at and springs to its own place and size. The two can be anywhere in the document, so these boxes are read with `getBoundingClientRect`. The React binding is `useLayoutId(id)`, which returns the ref to give to whichever element currently draws the thing.
+
+## Coming from Motion
+
+| Motion                                                         | Here                                                                                                                                                 |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<AnimatePresence>` keeps a removed child mounted for its exit | `<Presence out={…}>` does the same; the child needs no `motion.` component                                                                           |
+| `initial={false}`                                              | The default. Pass `initial` to animate the first children.                                                                                           |
+| `mode="sync"`                                                  | The default.                                                                                                                                         |
+| `mode="wait"`                                                  | `mode="wait"`, for any number of children.                                                                                                           |
+| `mode="popLayout"`                                             | `layout`. Custom components do not have to forward a ref.                                                                                            |
+| `custom`                                                       | Not needed: `in` and `out` are read when the child arrives or leaves.                                                                                |
+| `onExitComplete`                                               | `onExitComplete`                                                                                                                                     |
+| `useIsPresent`                                                 | `useIsPresent`                                                                                                                                       |
+| `layout` on each child                                         | `layout="size"` on `Presence` (position and size, scaled)                                                                                            |
+| `layout="position"`                                            | `layout`                                                                                                                                             |
+| `layoutDependency`                                             | Not needed: class, attribute, size and child-list changes are observed.                                                                              |
+| `layoutScroll`, `layoutRoot`                                   | Not needed: boxes are layout values, which scrolling and transformed ancestors do not change.                                                        |
+| `LayoutGroup`                                                  | Mostly not needed: the container springs to its new size, so what follows it moves, and the host's siblings in the container move with its children. |
+| `layoutId`                                                     | `useLayoutId(id)`: moves and scales; no crossfade between the two elements.                                                                          |
+| `<MotionConfig reducedMotion>`                                 | `reducedMotion` on `Presence`                                                                                                                        |
+| `staggerChildren`                                              | `stagger`, for children that appear                                                                                                                  |
+
+What is different here:
+
+- The container's real width and height are animated, so content after it reflows smoothly and nothing inside is scaled.
+- A layout change does not have to come from a render. A class or `data-state` flipped by other code, an ancestor switching layout, or a container resized from outside is noticed.
+- The default `layout` only moves, so text and corner radii are never stretched. Scaling is the opt-in.
+- Springs are integrated up front and played by the browser as keyframes, on the compositor for transforms and opacity.
+- There are no components to wrap children in and no refs to forward.
+
+Not covered: `propagate`, `usePresence` with a manual `safeToRemove`, exit animations on elements deeper than a direct child, scale correction for the content of a scaled child, `layout="preserve-aspect"`, crossfading shared elements, variants, gestures and drag.
+
 ## Limits
 
 - `layout="size"` scales the element, so its text and corner radius stretch while it plays. Use the default (`layout`, position only) for content with text.
@@ -109,4 +168,6 @@ run = animateSpring(element, {
 - Other content in the same container, which is not a child of the host, is not moved: it jumps while the container around it springs. Keep only the host's children in the container.
 - While the container grows, an entering child can extend past its edge for a few frames.
 - `collapse` is for a block whose neighbours are outside the group (an inline error under a field, a banner above a page). It animates the block's own height, so real layout moves everything after it. Lists and grids use `layout`.
-- A returning item's new element starts fresh inside: only its pose, position and speed carry over, not its component state.
+- Through the observer (no framework keeping the child mounted), a returning item is a new element: only its pose, position and speed carry over, not what was inside it. A binding that uses `leave` and `stay` keeps everything.
+- `shareLayout` reads viewport boxes. Under an ancestor that is scaled or being transformed, the distance it moves is off by that transform.
+- A container that is a page-level element lays out everything inside it on every frame while its size springs.

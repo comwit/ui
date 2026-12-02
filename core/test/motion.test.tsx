@@ -1,7 +1,8 @@
-import { StrictMode, useState } from 'react'
-import { act, cleanup, render } from '@testing-library/react'
+import { StrictMode, useEffect, useState } from 'react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Presence } from '../src/presence'
+import { useLayoutId } from '../src/layout-id'
+import { Presence, useIsPresent } from '../src/presence'
 import {
   animateBox,
   animateSpring,
@@ -12,6 +13,7 @@ import {
   fly,
   resolveTransition,
   sampleSpring,
+  shareLayout,
   scale,
   simulateSpring,
   FRAME_MS,
@@ -141,6 +143,13 @@ beforeEach(() => {
     },
   })
   // happy-dom has no layout: boxes come from place(), and everything not marked hidden is rendered.
+  Object.defineProperty(Element.prototype, 'getBoundingClientRect', {
+    configurable: true,
+    value(this: Element) {
+      const box = boxes.get(this)
+      return (typeof box === 'function' ? box() : box) ?? { left: 0, top: 0, width: 0, height: 0 }
+    },
+  })
   Object.defineProperty(Element.prototype, 'getClientRects', {
     configurable: true,
     value(this: Element) {
@@ -829,6 +838,157 @@ describe('motion group', () => {
   })
 })
 
+describe('motion group, driven by a framework', () => {
+  const list = (...ids: string[]) => {
+    const host = document.createElement('div')
+    host.append(...ids.map(item))
+    document.body.append(host)
+    return host
+  }
+
+  it('plays the exit of a child that stays in the DOM, and leaves removing it to the caller', async () => {
+    const host = list('a', 'b')
+    const [a, b] = Array.from(host.children) as HTMLElement[]
+    place(a!, 0, 0)
+    place(b!, 0, 50)
+    const done = vi.fn()
+    const onExitsComplete = vi.fn()
+    const group = createMotionGroup(host, { out: fade(), layout: true, onExitsComplete })
+    group.leave([a!], done)
+    place(b!, 0, 0)
+    group.flush()
+    expect(a!.inert).toBe(true)
+    expect(a!.style.position).toBe('absolute')
+    expect(running(b!)[0]!.keyframes[0]!.translate).toBe('0px 50px')
+    await settle()
+    // Finished, invisible, and still there: its owner removes it.
+    expect(done).toHaveBeenCalledTimes(1)
+    expect(onExitsComplete).toHaveBeenCalledTimes(1)
+    expect(a!.parentNode).toBe(host)
+    expect(running(a!).some((animation) => animation.keyframes.at(-1)!.opacity === 0)).toBe(true)
+    a!.remove()
+    group.flush()
+    expect(a!.parentNode).toBeNull()
+    expect(running(a!)).toHaveLength(0)
+  })
+  it('lets a kept child stay, from wherever its exit had got to', () => {
+    const host = list('a')
+    const a = host.firstElementChild as HTMLElement
+    const done = vi.fn()
+    const group = createMotionGroup(host, { out: fade() })
+    group.leave([a], done)
+    running(a)[0]!.currentTime = 60
+    group.stay([a])
+    expect(a.inert).toBe(false)
+    const [back] = running(a)
+    expect(Number(back!.keyframes[0]!.opacity)).toBeLessThan(1)
+    expect(back!.keyframes.at(-1)).toMatchObject({ opacity: 1 })
+    expect(done).not.toHaveBeenCalled()
+  })
+  it('staggers children that appear together', () => {
+    const host = list()
+    const group = createMotionGroup(host, { in: fade(), stagger: 0.05 })
+    host.append(item('a'), item('b'), item('c'))
+    group.flush()
+    expect(animations.map((animation) => animation.options.delay ?? 0)).toEqual([0, 50, 100])
+  })
+  it('moves the siblings of a wrapper host that share its container', () => {
+    const container = document.createElement('section')
+    const host = document.createElement('div')
+    host.style.display = 'contents'
+    hidden.add(host)
+    const footer = item('footer')
+    host.append(item('a'), item('b'))
+    container.append(host, footer)
+    document.body.append(container)
+    const [a, b] = Array.from(host.children) as HTMLElement[]
+    place(a!, 0, 0)
+    place(b!, 0, 50)
+    place(footer, 0, 100)
+    const group = createMotionGroup(host, { layout: true, container })
+    a!.remove()
+    place(b!, 0, 0)
+    place(footer, 0, 50)
+    group.flush()
+    expect(running(footer)[0]!.keyframes[0]!.translate).toBe('0px 50px')
+  })
+  it('follows a container whose attributes change over and over', async () => {
+    const host = list('a', 'b')
+    const [, b] = Array.from(host.children) as HTMLElement[]
+    place(b!, 0, 50)
+    createMotionGroup(host, { layout: true })
+    place(b!, 10, 50)
+    host.dataset.width = '1'
+    await vi.waitFor(() => expect(running(b!)).toHaveLength(1))
+    const [first] = running(b!)
+    // The next step of the same drag, right away: followed, not sprung again.
+    place(b!, 20, 50)
+    host.dataset.width = '2'
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(running(b!)).toEqual([first])
+  })
+})
+
+describe('shared layout', () => {
+  const at = (element: HTMLElement, left: number, top: number, width = 40, height = 4) => {
+    place(element, left, top, width, height)
+    document.body.append(element)
+    return element
+  }
+
+  it('starts the new element at the box the old one was drawn at', async () => {
+    const first = at(item('one'), 0, 30)
+    const release = shareLayout(first, 'underline')
+    expect(animations).toHaveLength(0)
+    release()
+    first.remove()
+    const second = at(item('two'), 100, 30, 80)
+    shareLayout(second, 'underline')
+    const [move] = running(second)
+    expect(move!.keyframes[0]).toMatchObject({ translate: '-100px 0px', scale: '0.5 1' })
+    expect(move!.keyframes.at(-1)).toMatchObject({ translate: '0px 0px', scale: '1 1' })
+    expect(move!.options.composite).toBe('add')
+    await settle()
+    expect(running(second)).toHaveLength(0)
+  })
+  it('does not connect elements that were not there together', async () => {
+    const first = at(item('one'), 0, 30)
+    shareLayout(first, 'underline')()
+    first.remove()
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    shareLayout(at(item('two'), 100, 30), 'underline')
+    expect(animations).toHaveLength(0)
+  })
+  it('keeps ids apart', () => {
+    shareLayout(at(item('one'), 0, 30), 'a')()
+    shareLayout(at(item('two'), 100, 30), 'b')
+    expect(animations).toHaveLength(0)
+  })
+  it('moves a React ref from one element to the next', () => {
+    function Tabs() {
+      const [active, setActive] = useState('one')
+      const underline = useLayoutId('tabs')
+      return (
+        <nav>
+          {['one', 'two'].map((tab) => (
+            <button key={tab} onClick={() => setActive(tab)}>
+              {tab}
+              {tab === active && <span ref={underline} className="line" />}
+            </button>
+          ))}
+        </nav>
+      )
+    }
+    const { container } = render(<Tabs />)
+    place(container.querySelector('.line')!, 0, 30)
+    act(() => container.querySelectorAll('button')[1]!.click())
+    const line = container.querySelector('.line')!
+    expect(line.parentElement!.textContent).toBe('two')
+    // The old line was drawn 30px down; the new one starts there and springs to its own place.
+    expect(running(line)[0]!.keyframes[0]!.translate).toBe('0px 30px')
+  })
+})
+
 describe('Presence', () => {
   function List({
     strict = false,
@@ -908,7 +1068,11 @@ describe('Presence', () => {
     for (const moved of [b!, c!])
       expect(running(moved).map((flip) => flip.keyframes[0]!.translate)).toEqual(['0px 50px'])
   })
-  it('turns the exit around when the same key returns before it has finished', async () => {
+  it('keeps a leaving child mounted, and turns its exit around with its state intact', async () => {
+    function Note() {
+      const [text, setText] = useState('')
+      return <input className="note" value={text} onChange={(e) => setText(e.target.value)} />
+    }
     function Undo() {
       const [shown, setShown] = useState(true)
       return (
@@ -916,26 +1080,153 @@ describe('Presence', () => {
           <button onClick={() => setShown((value) => !value)}>toggle</button>
           <Presence in={fly({ y: 20 })} out={fade()}>
             <p key="first" id="first" />
-            {shown && <p key="note" className="note" />}
+            {shown && <Note key="note" />}
           </Presence>
         </section>
       )
     }
     const { container } = render(<Undo />)
-    const old = container.querySelector('.note')!
+    const note = container.querySelector<HTMLInputElement>('.note')!
+    fireEvent.change(note, { target: { value: 'draft' } })
     click(container, 'toggle')
-    running(old)[0]!.currentTime = 60
+    expect(note.inert).toBe(true)
+    running(note)[0]!.currentTime = 60
     click(container, 'toggle')
-    // One element for the key, and it is the new one.
-    const notes = container.querySelectorAll('.note')
-    expect(notes).toHaveLength(1)
-    expect(notes[0]).not.toBe(old)
-    const [back] = running(notes[0]!)
+    // The same element, still holding what was typed, and usable again.
+    expect(container.querySelectorAll('.note')).toHaveLength(1)
+    expect(container.querySelector('.note')).toBe(note)
+    expect(note.value).toBe('draft')
+    expect(note.inert).toBe(false)
+    const [back] = running(note)
     expect(Number(back!.keyframes[0]!.opacity)).toBeGreaterThan(0)
     expect(Number(back!.keyframes[0]!.opacity)).toBeLessThan(1)
     expect(back!.keyframes[0]!.transform).toBeUndefined()
+    expect(back!.keyframes.at(-1)).toMatchObject({ opacity: 1 })
     await settle()
-    expect(container.querySelectorAll('.note')).toHaveLength(1)
+    expect(container.querySelector('.note')).toBe(note)
+    expect(running(note)).toHaveLength(0)
+  })
+  it('unmounts a leaving child only when its exit has finished', async () => {
+    const unmounted = vi.fn()
+    function Row() {
+      useEffect(() => unmounted, [])
+      return <p className="row" />
+    }
+    function Rows() {
+      const [shown, setShown] = useState(true)
+      return (
+        <section>
+          <button onClick={() => setShown(false)}>remove</button>
+          <Presence out={fade()}>{shown && <Row key="row" />}</Presence>
+        </section>
+      )
+    }
+    const { container } = render(<Rows />)
+    click(container, 'remove')
+    expect(unmounted).not.toHaveBeenCalled()
+    expect(container.querySelector('.row')).not.toBeNull()
+    await settle()
+    expect(unmounted).toHaveBeenCalledTimes(1)
+    expect(container.querySelector('.row')).toBeNull()
+  })
+  it('tells a child that it is on its way out', () => {
+    function Row() {
+      return <p className="row">{useIsPresent() ? 'here' : 'leaving'}</p>
+    }
+    function Rows() {
+      const [shown, setShown] = useState(true)
+      return (
+        <section>
+          <button onClick={() => setShown(false)}>remove</button>
+          <Presence out={fade()}>{shown && <Row key="row" />}</Presence>
+        </section>
+      )
+    }
+    const { container } = render(<Rows />)
+    expect(container.querySelector('.row')!.textContent).toBe('here')
+    click(container, 'remove')
+    expect(container.querySelector('.row')!.textContent).toBe('leaving')
+  })
+  it('animates every element of a child that renders several', async () => {
+    function Pair({ id }: { id: string }) {
+      return (
+        <>
+          <dt className={id} />
+          <dd className={id} />
+        </>
+      )
+    }
+    function Terms() {
+      const [ids, setIds] = useState(['a', 'b'])
+      return (
+        <section>
+          <button onClick={() => setIds(['b'])}>remove</button>
+          <button onClick={() => setIds((list) => [...list, 'c'])}>add</button>
+          <Presence in={fade()} out={fade()}>
+            {ids.map((id) => (
+              <Pair key={id} id={id} />
+            ))}
+          </Presence>
+        </section>
+      )
+    }
+    const { container } = render(<Terms />)
+    click(container, 'add')
+    expect(
+      Array.from(container.querySelectorAll('.c')).map((node) => running(node).length)
+    ).toEqual([1, 1])
+    const pair = Array.from(container.querySelectorAll('.a'))
+    click(container, 'remove')
+    expect(pair.map((node) => running(node).length)).toEqual([1, 1])
+    expect(container.querySelectorAll('.a')).toHaveLength(2)
+    await settle()
+    expect(container.querySelectorAll('.a')).toHaveLength(0)
+    expect(container.querySelectorAll('.b')).toHaveLength(2)
+  })
+  it("holds new children back in mode='wait' until the leaving ones have gone", async () => {
+    const onExitComplete = vi.fn()
+    function Steps() {
+      const [step, setStep] = useState(1)
+      return (
+        <section>
+          <button onClick={() => setStep((value) => value + 1)}>next</button>
+          <Presence mode="wait" in={fade()} out={fade()} onExitComplete={onExitComplete}>
+            <p key={step} className="step">
+              {step}
+            </p>
+          </Presence>
+        </section>
+      )
+    }
+    const { container } = render(<Steps />)
+    click(container, 'next')
+    // Only the old step is on screen while it leaves.
+    expect(Array.from(container.querySelectorAll('.step')).map((p) => p.textContent)).toEqual(['1'])
+    expect(onExitComplete).not.toHaveBeenCalled()
+    await settle()
+    expect(Array.from(container.querySelectorAll('.step')).map((p) => p.textContent)).toEqual(['2'])
+    expect(onExitComplete).toHaveBeenCalledTimes(1)
+    expect(running(container.querySelector('.step')!)[0]!.keyframes[0]).toMatchObject({
+      opacity: 0,
+    })
+  })
+  it('reads `out` when the child leaves, so it can depend on the current state', () => {
+    function Carousel() {
+      const [state, setState] = useState({ page: 0, direction: 1 })
+      return (
+        <section>
+          <button onClick={() => setState({ page: state.page - 1, direction: -1 })}>back</button>
+          <Presence out={fly({ x: -100 * state.direction })}>
+            <p key={state.page} className="page" />
+          </Presence>
+        </section>
+      )
+    }
+    const { container } = render(<Carousel />)
+    const page = container.querySelector('.page')!
+    click(container, 'back')
+    // Going back: the page that leaves exits to the right, though it was rendered with direction 1.
+    expect(running(page)[0]!.keyframes.at(-1)!.transform).toBe('translate3d(100px, 0px, 0)')
   })
   it('removes leaving children when it unmounts', () => {
     const { container, unmount } = render(<List />)

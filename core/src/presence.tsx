@@ -13,23 +13,21 @@
  *   </ul>
  *
  * Wrap the children that come and go, the way AnimatePresence does, and describe how they do it with Svelte-style
- * `in` and `out` transitions. A child that appears plays `in`. A child React removes stays on screen until `out`
- * has played. With `layout`, the children that remain spring to their new places: the rest of a grid closing a
- * gap, a reordered list, a flex container switching between row and column. The container's own size springs
- * along, so what comes after it does not jump either.
+ * `in` and `out` transitions. A child that appears plays `in`. A child that is removed stays mounted, with its
+ * state, until `out` has played. With `layout`, the children that remain spring to their new places: the rest
+ * of a grid closing a gap, a reordered list, a flex container switching between row and column. The container's
+ * own size springs along, so what comes after it does not jump either.
  *
  * - Presence renders a `display: contents` wrapper: it has no box, so the parent's grid or flex still lays the
  *   children out. Pass `asChild` to make your own element the host instead (a `ul`, or a container whose
  *   `> *`, `space-y-*` or `:first-child` styles must keep matching the children).
- * - Children are plain elements or components; each DOM child of the host is one animated item. They need no
- *   refs, no special component and no keys beyond React's own.
- * - A leaving child is the same DOM node, put back after React removed it: its component has unmounted, so it
- *   is inert while it plays out.
- * - If the same key returns while its child is still leaving (an undo, a filter switched back), the exit turns
- *   around: the new element continues from the leaving one's pose, position and speed, and the leaving one is
- *   dropped. Presence pairs keys with DOM children by order, which holds as long as each child renders one
- *   element; where it does not, the returning child simply plays `in`. A `data-presence-key` attribute on
- *   the element names it outright and takes precedence.
+ * - Children are plain elements or components. They need no refs, no special component and no keys beyond
+ *   React's own. Presence finds each child's DOM elements itself, by the order they stand in.
+ * - A leaving child is kept rendered with the props it last had and made inert. If its key returns before it
+ *   has gone (an undo, a filter switched back), it is the same component and the same DOM: the exit turns
+ *   around from where it is, and what the user typed or scrolled inside it is still there.
+ * - `in` and `out` are read when a child arrives or leaves, so they can depend on the current state (the
+ *   direction of a carousel) without being passed down to the child.
  * - Springs are integrated up front and played by the Web Animations API (see ./motion); nothing runs per frame
  *   in JS, and a change that arrives mid-flight continues from the current position and velocity.
  */
@@ -45,11 +43,33 @@ import { Slot } from './slot'
 interface PresenceProps
   extends
     Omit<React.ComponentPropsWithoutRef<'div'>, 'in'>,
-    Omit<MotionGroupOptions, 'container' | 'identity'> {
+    Omit<MotionGroupOptions, 'container' | 'identity' | 'onExitComplete' | 'onExitsComplete'> {
   /** Shorthand for the same transition as both `in` and `out`. */
   transition?: Transition
+  /**
+   * 'sync' (default): children arrive while others leave. 'wait': children that arrive are held back until
+   * the ones that are leaving have gone, for content that swaps in place.
+   */
+  mode?: 'sync' | 'wait'
   /** Use the single child element as the host instead of rendering a `display: contents` wrapper. */
   asChild?: boolean
+  /** Called when the last child that was leaving has finished its exit. */
+  onExitComplete?: () => void
+}
+
+/** One child of Presence: a keyed element, or text that is passed through as it is. */
+type Entry = { key: string; node: React.ReactNode; element: boolean }
+/** present: rendered because its parent renders it. leaving: kept for its exit. left: exit done, about to go. */
+type Phase = 'present' | 'leaving' | 'left'
+
+const PresentContext = React.createContext(true)
+
+/**
+ * Whether the component is still wanted. false while Presence keeps it rendered for its exit: a place to
+ * stop timers or ignore input in a child that is on its way out.
+ */
+function useIsPresent(): boolean {
+  return React.useContext(PresentContext)
 }
 
 /**
@@ -67,15 +87,104 @@ class BeforeCommit extends React.Component<{ run: () => void }> {
   }
 }
 
-/** The keys of the children Presence animates: its own, or with asChild those of the host element. */
-function childKeys(children: React.ReactNode, asChild: boolean | undefined) {
+/** The children Presence animates: its own, or with asChild those of the host element. */
+function entries(children: React.ReactNode, asChild: boolean | undefined): Entry[] {
   const list =
     asChild && React.isValidElement<{ children?: React.ReactNode }>(children)
       ? children.props.children
       : children
-  return React.Children.toArray(list).flatMap((child) =>
-    React.isValidElement(child) && child.key !== null ? [child.key] : []
+  return React.Children.toArray(list).map((node, index) =>
+    React.isValidElement(node) && node.key !== null
+      ? { key: node.key, node, element: true }
+      : { key: `text:${index}`, node, element: false }
   )
+}
+
+/**
+ * The next children, with the ones that are being kept for their exit put back where they stood: each before
+ * the child it used to precede.
+ */
+function merge(previous: Entry[], next: Entry[], keep: (entry: Entry) => boolean): Entry[] {
+  const wanted = new Set(next.map((entry) => entry.key))
+  const before = new Map<string, Entry[]>()
+  let pending: Entry[] = []
+  for (const entry of previous) {
+    if (!wanted.has(entry.key)) {
+      if (keep(entry)) pending.push(entry)
+    } else if (pending.length) {
+      before.set(entry.key, pending)
+      pending = []
+    }
+  }
+  return [...next.flatMap((entry) => [...(before.get(entry.key) ?? []), entry]), ...pending]
+}
+
+/** The key as it was written: React.Children.toArray prefixes it. */
+const written = (key: string) => key.replace(/^\.\$/, '')
+
+interface Memory {
+  /** What the last commit rendered, kept children included. */
+  rendered: Entry[]
+  phase: Map<string, Phase>
+  /** The DOM elements each key rendered, and every host child that has been looked at. */
+  nodes: Map<string, HTMLElement[]>
+  owned: WeakSet<Element>
+  seen: WeakSet<Element>
+}
+
+/**
+ * Finds the DOM elements of the keys that do not have any yet. React does not say which element a child
+ * rendered, so it is read off the order: the host's children stand in the order of their keys, the elements
+ * of known keys mark the places, and the new elements between two marks belong to the new keys between them.
+ * One new key takes however many elements there are. Several share them evenly when they divide evenly, as
+ * the rows of a list do; otherwise those keys stay unknown and simply do not animate their exit in place.
+ * An element with `data-presence-key` is given to that key outright.
+ */
+function locate(host: HTMLElement, rendered: Entry[], memory: Memory) {
+  const dom = Array.from(host.children).filter(
+    (node): node is HTMLElement => node instanceof HTMLElement
+  )
+  for (const [key, nodes] of memory.nodes) {
+    const live = nodes.filter((node) => node.parentNode === host)
+    if (live.length) memory.nodes.set(key, live)
+    else memory.nodes.delete(key)
+  }
+  const give = (key: string, nodes: HTMLElement[]) => {
+    memory.nodes.set(key, [...(memory.nodes.get(key) ?? []), ...nodes])
+    for (const node of nodes) memory.owned.add(node)
+  }
+  const fresh = (node: HTMLElement) => !memory.owned.has(node) && !memory.seen.has(node)
+  const unknown = rendered.filter((entry) => entry.element && !memory.nodes.has(entry.key))
+  if (unknown.length) {
+    for (const node of dom) {
+      const named = node.dataset.presenceKey
+      const entry = named === undefined ? undefined : unknown.find((e) => written(e.key) === named)
+      if (entry && fresh(node)) give(entry.key, [node])
+    }
+    let index = 0
+    let keys: string[] = []
+    const share = (until: number) => {
+      const nodes: HTMLElement[] = []
+      for (; index < until; index++) if (fresh(dom[index]!)) nodes.push(dom[index]!)
+      if (keys.length && nodes.length && nodes.length % keys.length === 0) {
+        const each = nodes.length / keys.length
+        keys.forEach((key, i) => give(key, nodes.slice(i * each, (i + 1) * each)))
+      }
+      keys = []
+    }
+    for (const entry of rendered) {
+      if (!entry.element) continue
+      const own = memory.nodes.get(entry.key)
+      if (!own) {
+        keys.push(entry.key)
+        continue
+      }
+      share(dom.indexOf(own[0]!))
+      index = Math.max(index, dom.indexOf(own[own.length - 1]!) + 1)
+    }
+    share(dom.length)
+  }
+  for (const node of dom) memory.seen.add(node)
 }
 
 const Presence = React.forwardRef<HTMLElement, PresenceProps>(function Presence(
@@ -86,10 +195,13 @@ const Presence = React.forwardRef<HTMLElement, PresenceProps>(function Presence(
     layout,
     spring,
     initial,
+    stagger,
+    mode = 'sync',
     reducedMotion,
     onExitComplete,
     asChild,
     style,
+    children,
     ...props
   },
   forwardedRef
@@ -97,64 +209,85 @@ const Presence = React.forwardRef<HTMLElement, PresenceProps>(function Presence(
   const hostRef = React.useRef<HTMLElement | null>(null)
   const ref = useComposedRefs(forwardedRef, hostRef)
   const groupRef = React.useRef<{ host: HTMLElement; group: MotionGroup } | null>(null)
-  // Which key each DOM child was rendered for. React does not say, so it is read off the order: the keys
-  // added by a commit, against the children that commit put into the host.
-  const keys = childKeys(props.children, asChild)
-  const identityRef = React.useRef({
-    keys: [] as string[],
-    keyOf: new WeakMap<Element, string>(),
-    nodeOf: new Map<string, Element>(),
-    seen: new WeakSet<Element>(),
-  })
+  const [, rerender] = React.useReducer((count: number) => count + 1, 0)
+  const memory = React.useRef<Memory>({
+    rendered: [],
+    phase: new Map(),
+    nodes: new Map(),
+    owned: new WeakSet(),
+    seen: new WeakSet(),
+  }).current
+  const onExitCompleteRef = React.useRef(onExitComplete)
+  onExitCompleteRef.current = onExitComplete
+
+  const leaves = out === undefined ? transition : out
+  const next = entries(children, asChild)
+  const wanted = new Set(next.map((entry) => entry.key))
+  // A child that is no longer wanted is kept if its exit can be played on elements Presence knows.
+  let rendered = merge(
+    memory.rendered,
+    next,
+    (entry) =>
+      entry.element &&
+      !!leaves &&
+      memory.nodes.has(entry.key) &&
+      memory.phase.get(entry.key) !== 'left'
+  )
+  // Wait: nothing new appears while something is still on its way out.
+  if (mode === 'wait' && rendered.some((entry) => !wanted.has(entry.key)))
+    rendered = rendered.filter((entry) => !entry.element || memory.phase.has(entry.key))
 
   // After every commit: React has finished changing the DOM, and nothing has been painted yet.
   useLayoutEffect(() => {
     const host = hostRef.current
     if (!host) return
-    const identity = identityRef.current
-    const added = keys.filter((key) => !identity.keys.includes(key))
-    const fresh = Array.from(host.children).filter((node) => !identity.seen.has(node))
-    // One element per child, so the two lists line up. Otherwise this commit's children stay unidentified.
-    if (added.length === fresh.length)
-      fresh.forEach((node, index) => {
-        identity.keyOf.set(node, added[index]!)
-        identity.nodeOf.set(added[index]!, node)
-      })
-    for (const node of fresh) identity.seen.add(node)
-    for (const key of identity.nodeOf.keys()) if (!keys.includes(key)) identity.nodeOf.delete(key)
-    identity.keys = keys
-    // Children that are paired correctly stand in the DOM in the order of their keys. If they do not, a
-    // pairing was a wrong guess (one child rendered nothing while another rendered two elements): forget
-    // them all rather than let an exit turn around into the wrong element.
-    const placed = Array.from(host.children).flatMap((node) => {
-      const key = identity.keyOf.get(node)
-      return key !== undefined && identity.nodeOf.get(key) === node ? [key] : []
-    })
-    const expected = keys.filter((key) => placed.includes(key))
-    if (placed.some((key, index) => key !== expected[index])) {
-      for (const node of identity.nodeOf.values()) identity.keyOf.delete(node)
-      identity.nodeOf.clear()
-    }
     const options: MotionGroupOptions = {
       in: enter === undefined ? transition : enter,
-      out: out === undefined ? transition : out,
+      out: leaves,
       layout,
       spring,
       initial,
+      stagger,
       reducedMotion,
-      onExitComplete,
-      identity: (element) => element.dataset.presenceKey ?? identity.keyOf.get(element),
+      onExitsComplete: () => onExitCompleteRef.current?.(),
       // A display: contents wrapper has no box; the element that lays the children out is its parent.
       container: asChild ? host : host.parentElement,
     }
-    const current = groupRef.current
-    if (current?.host === host) {
-      current.group.configure(options)
-      current.group.flush()
-    } else {
+    let current = groupRef.current
+    if (current?.host === host) current.group.configure(options)
+    else {
       current?.group.destroy()
-      groupRef.current = { host, group: createMotionGroup(host, options) }
+      current = groupRef.current = { host, group: createMotionGroup(host, options) }
     }
+    const { group } = current
+
+    locate(host, rendered, memory)
+    const shown = new Set<string>()
+    for (const { key, element } of rendered) {
+      if (!element) continue
+      shown.add(key)
+      const phase = memory.phase.get(key)
+      const nodes = memory.nodes.get(key) ?? []
+      if (wanted.has(key)) {
+        // Wanted again while leaving: the same component and the same elements carry on.
+        if (phase === 'leaving' || phase === 'left') group.stay(nodes)
+        memory.phase.set(key, 'present')
+      } else if (phase === 'present') {
+        memory.phase.set(key, 'leaving')
+        group.leave(nodes, () => {
+          if (memory.phase.get(key) !== 'leaving') return
+          memory.phase.set(key, 'left')
+          rerender()
+        })
+      }
+    }
+    for (const key of memory.phase.keys())
+      if (!shown.has(key)) {
+        memory.phase.delete(key)
+        memory.nodes.delete(key)
+      }
+    memory.rendered = rendered
+    group.flush()
   })
   useLayoutEffect(
     () => () => {
@@ -164,18 +297,34 @@ const Presence = React.forwardRef<HTMLElement, PresenceProps>(function Presence(
     []
   )
 
-  const Host = asChild ? Slot : 'div'
+  const list = rendered.map((entry) =>
+    entry.element ? (
+      <PresentContext.Provider key={entry.key} value={wanted.has(entry.key)}>
+        {entry.node}
+      </PresentContext.Provider>
+    ) : (
+      entry.node
+    )
+  )
   return (
     <>
       <BeforeCommit run={() => groupRef.current?.group.record()} />
-      <Host
-        {...props}
-        ref={ref as React.Ref<HTMLDivElement>}
-        style={asChild ? style : { display: 'contents', ...style }}
-      />
+      {asChild && React.isValidElement(children) ? (
+        <Slot {...props} ref={ref} style={style}>
+          {React.cloneElement(children, undefined, list)}
+        </Slot>
+      ) : (
+        <div
+          {...props}
+          ref={ref as React.Ref<HTMLDivElement>}
+          style={{ display: 'contents', ...style }}
+        >
+          {list}
+        </div>
+      )}
     </>
   )
 })
 
-export { Presence }
+export { Presence, useIsPresent }
 export type { PresenceProps }

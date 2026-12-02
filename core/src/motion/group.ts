@@ -69,8 +69,12 @@ export interface MotionGroupOptions {
   initial?: boolean
   /** 'user' (default) follows prefers-reduced-motion, 'always' never animates, 'never' always animates. */
   reducedMotion?: 'user' | 'always' | 'never'
-  /** Called after a removed child has finished its exit and left the DOM. */
+  /** Seconds between children that appear in one change, so a list fills in one after another. */
+  stagger?: number
+  /** Called for each child when its exit has finished. */
   onExitComplete?: (element: HTMLElement) => void
+  /** Called when the last child that was leaving has finished its exit. */
+  onExitsComplete?: () => void
   /**
    * What an element stands for: a record id, a key. When a child appears whose identity equals that of
    * exactly one leaving child, it continues from that child's pose instead of entering beside it. Return
@@ -87,6 +91,15 @@ export interface MotionGroupOptions {
 
 export interface MotionGroup {
   configure(options: MotionGroupOptions): void
+  /**
+   * Play the exit of children that stay in the DOM, for a framework that keeps a leaving component mounted.
+   * Each is made inert and, with `layout`, taken out of the flow. When its exit has finished it is left as
+   * it is, invisible, and `done` is called once for the whole set: removing the elements is the caller's job.
+   * Call flush() afterwards so the others move.
+   */
+  leave(elements: readonly HTMLElement[], done?: () => void): void
+  /** Children that were leaving are staying after all: they play back in from where they are. */
+  stay(elements: readonly HTMLElement[]): void
   /**
    * Call right before changing the DOM, when you can: boxes that moved unnoticed since the last flush are
    * taken as they are, instead of being animated from where they used to be.
@@ -118,9 +131,15 @@ interface Item {
   /** What leaving changed on the element, to put back when it goes or returns. */
   resting?: { css: string; inert: boolean }
   timer?: ReturnType<typeof setTimeout>
+  /** Leaving but kept in the DOM by its owner; `finished` once its exit has played. */
+  retained?: boolean
+  finished?: boolean
+  /** A sibling of the host inside the container: moved with the others, never entered or exited. */
+  bystander?: boolean
 }
 
-type Resized = 'container' | 'children'
+/** What a run answers to. Nothing means a deliberate change: the child list, or flush(). */
+type Cause = 'container' | 'children' | 'attributes'
 type Pose = { position: number[]; velocity: number[] }
 
 const ENTER: SpringConfig = { duration: 0.3 }
@@ -153,6 +172,7 @@ export function createMotionGroup(
   let started = false
   let destroyed = false
   let lastResize = -Infinity
+  let lastAttributes = -Infinity
   /** Inside a ResizeObserver callback the frame is being drawn now: a sampled pose has not been painted yet. */
   let drawing = false
   /** The element whose box lays the children out, and its inline size as the ResizeObserver last reported it. */
@@ -197,7 +217,8 @@ export function createMotionGroup(
     source: Transition,
     to: 0 | 1,
     start?: Pose,
-    resolved?: TransitionConfig
+    resolved?: TransitionConfig,
+    delay = 0
   ) => {
     const running = item.presence
     const config = running?.config ?? resolved ?? resolveTransition(source, element)
@@ -209,6 +230,7 @@ export function createMotionGroup(
       to: [to],
       velocity: from.velocity,
       advance: (!!running || !!start) && !drawing,
+      delay,
       frame: ([t = 0]) => config.style(t),
     })
     item.presence = { animation, config, source: running?.source ?? source }
@@ -221,9 +243,10 @@ export function createMotionGroup(
     item: Item,
     source: Transition,
     start?: Pose,
-    resolved?: TransitionConfig
+    resolved?: TransitionConfig,
+    delay = 0
   ) => {
-    const animation = play(element, item, source, 1, start, resolved)
+    const animation = play(element, item, source, 1, start, resolved, delay)
     void animation.finished.then((settled) => {
       if (!settled || item.presence?.animation !== animation) return
       animation.cancel()
@@ -252,16 +275,17 @@ export function createMotionGroup(
     items.delete(element)
   }
 
-  const enter = (element: HTMLElement, animate: boolean) => {
+  const enter = (element: HTMLElement, animate: boolean, delay = 0) => {
     const item: Item = { exiting: false }
     items.set(element, item)
     resizeObserver?.observe(element)
-    if (animate && options.in && allowed()) playIn(element, item, options.in)
+    if (animate && options.in && allowed())
+      playIn(element, item, options.in, undefined, undefined, delay)
   }
 
   /** A leaving child was inserted again: it stays, and plays back in from wherever its exit got to. */
   const revive = (element: HTMLElement, item: Item) => {
-    item.exiting = false
+    item.exiting = item.retained = item.finished = false
     clearTimeout(item.timer)
     restore(element, item)
     if (item.presence) playIn(element, item, item.presence.source)
@@ -310,19 +334,22 @@ export function createMotionGroup(
   }
 
   /**
-   * Puts removed children back, each before its `anchor`, and plays their exits. Writes and reads are grouped
-   * across all of them, so clearing a whole list costs two layout passes, not two per child.
+   * Plays the exits of leaving children. One with an `anchor` was removed from the DOM and is put back before
+   * it (null: at the end); one without is still there, kept by its owner, and stays where it is. Writes and
+   * reads are grouped across all of them, so clearing a whole list costs two layout passes, not two per
+   * child. `done` is called once, when the last of them has finished.
    */
-  const leave = (leaving: [HTMLElement, Item, HTMLElement | null][]) => {
+  const leave = (leaving: [HTMLElement, Item, (HTMLElement | null)?][], done?: () => void) => {
     const out = options.out
-    if (!out || !leaving.length) return
+    if (!out || !leaving.length) return done?.()
     for (const [element, item, anchor] of leaving) {
       item.resting = { css: element.style.cssText, inert: element.inert }
       item.exiting = true
-      host.insertBefore(element, anchor)
+      if (anchor === undefined) item.retained = true
+      else host.insertBefore(element, anchor)
       element.inert = true
     }
-    // Read while they are back in the flow: what the transition needs, and the exact size to hold.
+    // Read while they are in the flow: what the transition needs, and the exact size to hold.
     const plans = leaving.map(([element, item]) => {
       const computed = getComputedStyle(element)
       // No box of its own: there is nothing to draw an exit with.
@@ -336,9 +363,21 @@ export function createMotionGroup(
           : null
       return { config, size }
     })
+    let pending = leaving.length
+    const settle = (element: HTMLElement, item: Item) => {
+      // A retained child stays as its exit left it, invisible, until its owner removes it.
+      if (item.retained) {
+        item.finished = true
+        clearTimeout(item.timer)
+      } else forget(element, true)
+      options.onExitComplete?.(element)
+      if (--pending === 0) done?.()
+      if (![...items.values()].some((other) => other.exiting && !other.finished))
+        options.onExitsComplete?.()
+    }
     leaving.forEach(([element, item], index) => {
       const plan = plans[index]
-      if (!plan) return forget(element, true)
+      if (!plan) return settle(element, item)
       const animation = play(element, item, out, 0, undefined, plan.config)
       if (plan.size) {
         takeOutOfFlow(element, plan.size)
@@ -346,8 +385,8 @@ export function createMotionGroup(
       }
       const finish = () => {
         if (items.get(element) !== item || item.presence?.animation !== animation) return
-        forget(element, true)
-        options.onExitComplete?.(element)
+        if (item.finished) return
+        settle(element, item)
         flush()
       }
       void animation.finished.then((settled) => settled && finish())
@@ -356,6 +395,25 @@ export function createMotionGroup(
     const popped = leaving.filter(([element, item]) => item.popped && items.get(element) === item)
     const landed = popped.map(([element]) => measureBox(element, container))
     popped.forEach(([element, item], index) => pinAt(element, item.box!, landed[index]!))
+  }
+
+  /**
+   * The container's other children: siblings of the host when the host is a wrapper without a box. A change
+   * to the host's children moves them as well, so they are tracked for layout, and only for layout.
+   */
+  const bystanders = () => {
+    const around = new Set<HTMLElement>()
+    if (options.layout && container && container !== host)
+      for (const node of container.children)
+        if (node instanceof HTMLElement && !node.contains(host) && node.getClientRects().length)
+          around.add(node)
+    for (const [element, item] of [...items])
+      if (item.bystander && !around.has(element)) forget(element)
+    for (const element of around)
+      if (!items.has(element)) {
+        items.set(element, { exiting: false, bystander: true })
+        resizeObserver?.observe(element)
+      }
   }
 
   /** Measures the children and, with `animate`, springs the ones that moved; without, they follow directly. */
@@ -502,8 +560,14 @@ export function createMotionGroup(
     })
   }
 
-  const run = (records: MutationRecord[], resized?: Resized) => {
+  const run = (records: MutationRecord[], cause?: Cause) => {
     if (destroyed) return
+    const now = performance.now()
+    // The container's attributes changing over and over (a width dragged through its style) is a resize by
+    // another name: the first change animates, the ones that follow at once are followed directly.
+    const dragged = cause === 'attributes' && now - lastAttributes <= RESIZE_QUIET_MS
+    if (cause === 'attributes') lastAttributes = now
+    const resized = cause === 'container' || cause === 'children' || dragged
     // Our own insertions are discarded at the end of every run, so a leaving child among the added nodes
     // was inserted by someone else: it is wanted again.
     for (const record of records)
@@ -516,8 +580,9 @@ export function createMotionGroup(
     // was, so that everything below is measured against the size the content really has.
     const frame = frameOf()
     let resizing: Pose | undefined
-    if (!resized && frame.animation) {
-      resizing = frame.animation.sample()
+    if ((!resized || dragged) && frame.animation) {
+      // Dragged: the size is in someone else's hands now, and the animation would only hold it back.
+      if (!dragged) resizing = frame.animation.sample()
       frame.animation.cancel()
       frame.animation = undefined
     }
@@ -537,19 +602,21 @@ export function createMotionGroup(
     })
     leave(leaving)
     const arriving = current.filter((element) => !items.has(element))
+    const appears = visible && (started || !!options.initial)
+    let entered = 0
     for (const element of arriving) {
       const old = visible ? counterpart(element, arriving) : undefined
       if (old) takeOver(element, old)
-      else enter(element, visible && (started || !!options.initial))
+      else enter(element, appears, (options.stagger ?? 0) * 1000 * entered++)
     }
     started = true
     order = children()
+    bystanders()
 
     // A resize animates only when it is the container's, and only when it is not part of a continuous one.
     // Everything else that got here was a deliberate change.
     // While the container's own size is being animated, every resize is its doing.
-    const now = performance.now()
-    const outside = resized === 'container' && !frame.animation
+    const outside = cause === 'container' && !frame.animation
     const steady = outside && now - lastResize > RESIZE_QUIET_MS
     if (outside) lastResize = now
     syncFrame(visible, allowed() && !resized, resizing)
@@ -584,7 +651,14 @@ export function createMotionGroup(
         })
       : null
   const mutationObserver =
-    typeof MutationObserver === 'function' ? new MutationObserver((records) => run(records)) : null
+    typeof MutationObserver === 'function'
+      ? new MutationObserver((records) =>
+          run(
+            records,
+            records.some((record) => record.type === 'childList') ? undefined : 'attributes'
+          )
+        )
+      : null
   const observe = () => {
     resizeObserver?.disconnect()
     mutationObserver?.disconnect()
@@ -616,6 +690,24 @@ export function createMotionGroup(
       const moved = next.container !== options.container
       options = next
       if (moved) observe()
+    },
+
+    leave(elements, done) {
+      const leaving: [HTMLElement, Item][] = []
+      if (options.out && allowed() && rendered())
+        for (const element of elements) {
+          const item = items.get(element)
+          if (item && !item.exiting && !item.bystander && canAnimate(element))
+            leaving.push([element, item])
+        }
+      leave(leaving, done)
+    },
+
+    stay(elements) {
+      for (const element of elements) {
+        const item = items.get(element)
+        if (item?.exiting) revive(element, item)
+      }
     },
 
     record() {
