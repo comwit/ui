@@ -1,0 +1,96 @@
+/**
+ * Spring playback through the Web Animations API. The spring is integrated up front, each frame's values are
+ * turned into a keyframe, and the browser plays the keyframes with linear timing. WAAPI picks the start time
+ * (pending play), so playback begins with the first painted frame, and transform/opacity keyframes run on the
+ * compositor while the main thread is busy.
+ */
+
+import {
+  sampleSpring,
+  simulateSpring,
+  type SpringConfig,
+  type SpringRest,
+  type SpringTrack,
+} from './spring'
+
+export interface SpringAnimationOptions {
+  spring: SpringConfig
+  from: readonly number[]
+  to: readonly number[]
+  /** Starting velocity per second, in the units of the values. Pass the sampled velocity of the motion being replaced. */
+  velocity?: readonly number[]
+  /** Style for one sample of the values. Called once per frame while baking; nothing runs during playback. */
+  frame: (values: readonly number[]) => Keyframe
+  /** Defaults to 'both': the first frame applies before playback starts and the last one stays until cancel(). */
+  fill?: FillMode
+  rest?: SpringRest
+}
+
+export interface SpringAnimation {
+  /** The values this animation settles on. */
+  readonly to: readonly number[]
+  /** Playback length in ms. */
+  readonly duration: number
+  /** Values and velocities right now. Feed them to the next animateSpring to continue the motion elsewhere. */
+  sample(): { position: number[]; velocity: number[] }
+  /** Resolves true once the spring has played to rest, false if it was cancelled first. */
+  readonly finished: Promise<boolean>
+  /** Stops playback and removes the animated styles. */
+  cancel(): void
+}
+
+export function canAnimate(element: Element): boolean {
+  return typeof element.animate === 'function'
+}
+
+export function prefersReducedMotion(): boolean {
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+/** Where the values end up, for environments without element.animate. */
+function settled(to: readonly number[]): SpringAnimation {
+  return {
+    to,
+    duration: 0,
+    sample: () => ({ position: [...to], velocity: to.map(() => 0) }),
+    finished: Promise.resolve(true),
+    cancel() {},
+  }
+}
+
+export function animateSpring(element: Element, options: SpringAnimationOptions): SpringAnimation {
+  const { spring, from, to, velocity, frame, fill = 'both', rest } = options
+  if (!canAnimate(element)) return settled(to)
+
+  const track: SpringTrack = simulateSpring(spring, from, to, velocity, rest)
+  const last = track.positions.length - 1
+  const keyframes = track.positions.map((values, index) => ({
+    ...frame(values),
+    offset: index / last,
+  }))
+  const animation = element.animate(keyframes, {
+    duration: track.duration,
+    easing: 'linear',
+    fill,
+  })
+  let cancelled = false
+  return {
+    to,
+    duration: track.duration,
+    sample: () =>
+      cancelled
+        ? { position: [...to], velocity: to.map(() => 0) }
+        : sampleSpring(track, Number(animation.currentTime ?? 0)),
+    finished: animation.finished.then(
+      () => true,
+      () => false
+    ),
+    cancel() {
+      if (cancelled) return
+      cancelled = true
+      animation.cancel()
+      // WebKit keeps a cancelled Animation, and through its effect the target element, alive.
+      animation.effect = null
+    },
+  }
+}

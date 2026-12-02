@@ -27,6 +27,8 @@ export default defineConfig({
         'icons/index': resolve(__dirname, 'src/icons/index.ts'),
         'icons/animated': resolve(__dirname, 'src/icons/animated.ts'),
         'icons/catalog': resolve(__dirname, 'src/icons/catalog.ts'),
+        // The animation engine alone: no React, no dependencies.
+        'motion/index': resolve(__dirname, 'src/motion/index.ts'),
       },
       formats: ['es', 'cjs'],
       fileName: (format, name) => `${name}.${format === 'es' ? 'js' : 'cjs'}`,

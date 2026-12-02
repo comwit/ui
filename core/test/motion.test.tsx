@@ -1,0 +1,537 @@
+import { StrictMode, useState } from 'react'
+import { act, cleanup, render } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Presence } from '../src/presence'
+import {
+  animateBox,
+  animateSpring,
+  blur,
+  collapse,
+  createMotionGroup,
+  fade,
+  fly,
+  resolveTransition,
+  sampleSpring,
+  scale,
+  simulateSpring,
+  FRAME_MS,
+  type Box,
+} from '../src/motion'
+
+/** A stand-in for the Web Animations API: records what was asked and lets the test move time. */
+class FakeAnimation {
+  currentTime = 0
+  effect: unknown = {}
+  cancelled = false
+  finished: Promise<unknown>
+  private resolve!: (value: unknown) => void
+  private reject!: (reason: unknown) => void
+  constructor(
+    readonly element: Element,
+    readonly keyframes: Keyframe[],
+    readonly options: KeyframeAnimationOptions
+  ) {
+    this.finished = new Promise((resolve, reject) => {
+      this.resolve = resolve
+      this.reject = reject
+    })
+  }
+  cancel() {
+    this.cancelled = true
+    this.reject(new Error('AbortError'))
+  }
+  finish() {
+    this.currentTime = Number(this.options.duration)
+    this.resolve(this)
+  }
+}
+
+let animations: FakeAnimation[]
+let reduced: boolean
+const boxes = new WeakMap<Element, Box | (() => Box)>()
+const hidden = new WeakSet<Element>()
+
+const running = (element: Element) =>
+  animations.filter((animation) => animation.element === element && !animation.cancelled)
+const settle = async (element?: Element) => {
+  for (const animation of animations)
+    if (!animation.cancelled && (!element || animation.element === element)) animation.finish()
+  await act(async () => {
+    await Promise.resolve()
+  })
+}
+const place = (element: Element, left: number, top: number, width = 100, height = 40) =>
+  boxes.set(element, { left, top, width, height })
+/** Lays the element out like a row of a list: below the siblings before it that are still in the flow. */
+const stack = (element: HTMLElement) =>
+  boxes.set(element, () => {
+    const before = Array.from(element.parentElement?.children ?? [])
+      .slice(0, Array.from(element.parentElement?.children ?? []).indexOf(element))
+      .filter((sibling) => (sibling as HTMLElement).style.position !== 'absolute')
+    return { left: 0, top: before.length * 50, width: 100, height: 40 }
+  })
+const item = (id: string) => Object.assign(document.createElement('div'), { id })
+
+beforeEach(() => {
+  animations = []
+  reduced = false
+  vi.stubGlobal('matchMedia', () => ({ matches: reduced }))
+  Object.defineProperty(Element.prototype, 'animate', {
+    configurable: true,
+    value(this: Element, keyframes: Keyframe[], options: KeyframeAnimationOptions) {
+      const animation = new FakeAnimation(this, keyframes, options)
+      animations.push(animation)
+      return animation
+    },
+  })
+  // happy-dom has no layout: boxes come from place(), and everything not marked hidden is rendered.
+  Object.defineProperty(Element.prototype, 'getClientRects', {
+    configurable: true,
+    value(this: Element) {
+      return hidden.has(this) ? [] : [{}]
+    },
+  })
+  for (const [property, key] of [
+    ['offsetLeft', 'left'],
+    ['offsetTop', 'top'],
+    ['offsetWidth', 'width'],
+    ['offsetHeight', 'height'],
+  ] as const)
+    Object.defineProperty(HTMLElement.prototype, property, {
+      configurable: true,
+      get(this: HTMLElement) {
+        const box = boxes.get(this)
+        return (typeof box === 'function' ? box() : box)?.[key] ?? 0
+      },
+    })
+})
+afterEach(() => {
+  cleanup()
+  document.body.innerHTML = ''
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+describe('spring integrator', () => {
+  it('ends exactly on the target, at rest', () => {
+    const track = simulateSpring({ duration: 0.3 }, [0], [1])
+    expect(track.positions.length).toBeGreaterThan(2)
+    expect(track.positions.at(-1)).toEqual([1])
+    expect(track.velocities.at(-1)).toEqual([0])
+    expect(track.duration).toBeCloseTo((track.positions.length - 1) * FRAME_MS)
+  })
+  it('overshoots only when it bounces', () => {
+    const peak = (bounce: number) =>
+      Math.max(...simulateSpring({ duration: 0.4, bounce }, [0], [1]).positions.map(([p]) => p!))
+    expect(peak(0)).toBeLessThanOrEqual(1)
+    expect(peak(0.4)).toBeGreaterThan(1.02)
+  })
+  it('moves every value of a vector on one clock', () => {
+    const track = simulateSpring({ duration: 0.3 }, [0, 200], [1, -50])
+    expect(track.positions.at(-1)).toEqual([1, -50])
+    // The same spring acts on each value, so they are the same curve at different scales.
+    const [progress, px] = track.positions[5]!
+    expect((200 - px!) / 250).toBeCloseTo(progress!, 6)
+  })
+  it('accepts physical constants', () => {
+    const light = simulateSpring({ stiffness: 400, damping: 40 }, [0], [1])
+    const heavy = simulateSpring({ stiffness: 400, damping: 40, mass: 4 }, [0], [1])
+    expect(heavy.duration).toBeGreaterThan(light.duration)
+  })
+  it('carries velocity into a reversal instead of stopping dead', () => {
+    const opening = simulateSpring({ duration: 0.3 }, [0], [1])
+    const mid = sampleSpring(opening, 80)
+    expect(mid.velocity[0]).toBeGreaterThan(0)
+    const closing = simulateSpring({ duration: 0.3 }, mid.position, [0], mid.velocity)
+    const fromRest = simulateSpring({ duration: 0.3 }, mid.position, [0])
+    // The forward momentum is still there one frame later: it has turned back less than a start from rest.
+    expect(closing.velocities[0]).toEqual(mid.velocity)
+    expect(closing.positions[1]![0]).toBeGreaterThan(fromRest.positions[1]![0]!)
+    expect(closing.positions.at(-1)).toEqual([0])
+  })
+  it('samples between frames and clamps outside the track', () => {
+    const track = simulateSpring({ duration: 0.3 }, [0], [1])
+    const between = sampleSpring(track, FRAME_MS * 2.5).position[0]!
+    expect(between).toBeCloseTo((track.positions[2]![0]! + track.positions[3]![0]!) / 2, 10)
+    expect(sampleSpring(track, -5).position).toEqual([0])
+    expect(sampleSpring(track, 1e6).position).toEqual([1])
+  })
+})
+
+describe('animateSpring', () => {
+  it('bakes one keyframe per frame and plays them linearly', () => {
+    const element = item('a')
+    const playback = animateSpring(element, {
+      spring: { duration: 0.3 },
+      from: [0],
+      to: [1],
+      frame: ([t = 0]) => ({ opacity: t }),
+    })
+    const [animation] = animations
+    expect(animation!.options).toMatchObject({ easing: 'linear', fill: 'both' })
+    expect(animation!.options.duration).toBe(playback.duration)
+    expect(animation!.keyframes[0]).toEqual({ opacity: 0, offset: 0 })
+    expect(animation!.keyframes.at(-1)).toEqual({ opacity: 1, offset: 1 })
+    animation!.currentTime = 50
+    expect(playback.sample().position[0]).toBeGreaterThan(0)
+    expect(playback.sample().velocity[0]).toBeGreaterThan(0)
+  })
+  it('reports how it ended and releases the element on cancel', async () => {
+    const element = item('a')
+    const options = { spring: { duration: 0.2 }, from: [0], to: [1], frame: () => ({}) }
+    const played = animateSpring(element, options)
+    animations[0]!.finish()
+    await expect(played.finished).resolves.toBe(true)
+    const stopped = animateSpring(element, options)
+    stopped.cancel()
+    await expect(stopped.finished).resolves.toBe(false)
+    expect(animations[1]!.effect).toBeNull()
+  })
+  it('settles at once where the browser cannot animate', async () => {
+    const element = item('a')
+    Object.defineProperty(element, 'animate', { value: undefined })
+    const playback = animateSpring(element, {
+      spring: { duration: 0.2 },
+      from: [0],
+      to: [1],
+      frame: () => ({}),
+    })
+    expect(playback.sample().position).toEqual([1])
+    await expect(playback.finished).resolves.toBe(true)
+  })
+})
+
+describe('transitions', () => {
+  it('describe the absent look at 0 and the resting look at 1', () => {
+    expect(fade().style(0)).toEqual({ opacity: 0 })
+    expect(fade().style(1)).toEqual({ opacity: 1 })
+    expect(fly({ y: 12 }).style(0)).toEqual({ opacity: 0, transform: 'translate3d(0px, 12px, 0)' })
+    expect(fly({ y: 12 }).style(1)).toEqual({ opacity: 1, transform: 'translate3d(0px, 0px, 0)' })
+    expect(scale({ from: 0.8 }).style(0).transform).toBe('scale(0.8)')
+    expect(scale({ from: 0.8 }).style(1).transform).toBe('scale(1)')
+    expect(blur({ amount: 6 }).style(0).filter).toBe('blur(6px)')
+    expect(blur().style(1).filter).toBe('blur(0px)')
+  })
+  it('let a bounce overshoot motion but never opacity', () => {
+    const style = fly({ y: 10 }).style(1.1)
+    expect(style.opacity).toBe(1)
+    expect(style.transform).toBe('translate3d(0px, -1px, 0)')
+  })
+  it('collapse measures the element and cancels the parent gap', () => {
+    const list = document.createElement('div')
+    list.style.cssText = 'display: flex; flex-direction: column; row-gap: 8px'
+    const row = item('row')
+    row.style.cssText = 'height: 40px; padding-top: 4px; padding-bottom: 4px; margin-bottom: 2px'
+    list.append(row)
+    document.body.append(list)
+    const config = resolveTransition(collapse(), row)
+    expect(config.style(1)).toMatchObject({
+      height: '40px',
+      paddingTop: '4px',
+      marginBottom: '2px',
+    })
+    expect(config.style(0)).toMatchObject({
+      height: '0px',
+      paddingTop: '0px',
+      marginBottom: '-8px',
+      opacity: 0,
+      overflow: 'hidden',
+    })
+  })
+})
+
+describe('layout animation', () => {
+  const at = (box: Box) => ({
+    position: [box.left, box.top, box.width, box.height],
+    velocity: [0, 0, 0, 0],
+  })
+  const old: Box = { left: 0, top: 0, width: 100, height: 40 }
+
+  it('draws the element at its old box and springs it home with translate', () => {
+    const element = item('a')
+    animateBox(element, at(old), { ...old, left: 120, top: 30 }, true, { duration: 0.3 })
+    const { keyframes } = animations[0]!
+    expect(keyframes[0]!.translate).toBe('-120px -30px')
+    expect(keyframes.at(-1)!.translate).toBe('0px 0px')
+    expect(keyframes[0]!.scale).toBeUndefined()
+    expect(keyframes[0]!.transform).toBeUndefined()
+  })
+  it('does nothing when the box did not move', () => {
+    expect(animateBox(item('a'), at(old), old, true, { duration: 0.3 })).toBeUndefined()
+    expect(animations).toHaveLength(0)
+  })
+  it("scales from the old size only in 'size' mode", () => {
+    const next: Box = { left: 0, top: 0, width: 200, height: 40 }
+    animateBox(item('a'), at(old), next, true, { duration: 0.3 })
+    expect(animations[0]).toBeUndefined()
+    animateBox(item('b'), at(old), next, 'size', { duration: 0.3 })
+    expect(animations[0]!.keyframes[0]).toMatchObject({ scale: '0.5 1', translate: '0px 0px' })
+    expect(animations[0]!.keyframes.at(-1)).toMatchObject({ scale: '1 1' })
+  })
+  it('continues from the sampled box and velocity when retargeted mid-flight', () => {
+    const element = item('a')
+    const first = animateBox(element, at(old), { ...old, left: 200 }, true, { duration: 0.4 })!
+    animations[0]!.currentTime = 100
+    const mid = first.sample()
+    expect(mid.position[0]).toBeGreaterThan(0)
+    expect(mid.position[0]).toBeLessThan(200)
+    animateBox(element, mid, { ...old, left: 0, top: 80 }, true, { duration: 0.4 })
+    const { keyframes } = animations[1]!
+    const [x, y] = String(keyframes[0]!.translate).split(' ').map(parseFloat)
+    expect(x).toBeCloseTo(mid.position[0]!, 2)
+    expect(y).toBe(-80)
+    // It was moving right, and keeps doing so for a moment after being sent back left.
+    expect(parseFloat(String(keyframes[1]!.translate))).toBeGreaterThan(x!)
+  })
+})
+
+describe('motion group', () => {
+  const list = (...ids: string[]) => {
+    const host = document.createElement('div')
+    host.append(...ids.map(item))
+    document.body.append(host)
+    return host
+  }
+
+  it('plays `in` for children that appear later, not for the ones it started with', async () => {
+    const host = list('a', 'b')
+    const group = createMotionGroup(host, { in: fade() })
+    expect(animations).toHaveLength(0)
+    const added = item('c')
+    host.append(added)
+    group.flush()
+    expect(running(added)).toHaveLength(1)
+    expect(running(added)[0]!.keyframes[0]).toMatchObject({ opacity: 0 })
+    // Settled: the animation is removed so the element's own styles apply again.
+    await settle()
+    expect(running(added)).toHaveLength(0)
+  })
+  it('plays `in` for the first children too when asked', () => {
+    const host = list('a', 'b')
+    createMotionGroup(host, { in: fade(), initial: true })
+    expect(animations).toHaveLength(2)
+  })
+  it('keeps a removed child in its place, inert, until `out` has played', async () => {
+    const host = list('a', 'b', 'c')
+    const onExitComplete = vi.fn()
+    const group = createMotionGroup(host, { out: fade(), onExitComplete })
+    const [, b] = Array.from(host.children) as HTMLElement[]
+    b!.remove()
+    group.flush()
+    expect(Array.from(host.children).map((child) => child.id)).toEqual(['a', 'b', 'c'])
+    expect(b!.inert).toBe(true)
+    expect(running(b!)[0]!.keyframes.at(-1)).toMatchObject({ opacity: 0 })
+    group.flush()
+    expect(running(b!)).toHaveLength(1)
+    await settle()
+    expect(Array.from(host.children).map((child) => child.id)).toEqual(['a', 'c'])
+    expect(onExitComplete).toHaveBeenCalledWith(b)
+  })
+  it('notices changes by itself', async () => {
+    const host = list('a', 'b')
+    createMotionGroup(host, { out: fade() })
+    const a = host.firstElementChild as HTMLElement
+    a.remove()
+    await vi.waitFor(() => expect(a.parentNode).toBe(host))
+    expect(host.firstElementChild).toBe(a)
+  })
+  it('reverses an entrance that is interrupted by removal', () => {
+    const host = list('a')
+    const group = createMotionGroup(host, { in: fly({ y: 20 }), out: fade() })
+    const added = item('b')
+    host.append(added)
+    group.flush()
+    running(added)[0]!.currentTime = 60
+    added.remove()
+    group.flush()
+    const [exit] = running(added)
+    // Same transition, played back from where it was: no jump to the `out` look.
+    expect(exit!.keyframes[0]!.transform).toMatch(/^translate3d\(0px, \d/)
+    expect(exit!.keyframes.at(-1)).toMatchObject({
+      opacity: 0,
+      transform: 'translate3d(0px, 20px, 0)',
+    })
+  })
+  it('removes a leaving child even if its animation never reports finishing', () => {
+    vi.useFakeTimers()
+    const host = list('a')
+    const group = createMotionGroup(host, { out: fade() })
+    const a = host.firstElementChild as HTMLElement
+    a.remove()
+    group.flush()
+    expect(a.parentNode).toBe(host)
+    vi.advanceTimersByTime(5000)
+    expect(a.parentNode).toBeNull()
+  })
+  it('respects reduced motion', () => {
+    reduced = true
+    const host = list('a', 'b')
+    const group = createMotionGroup(host, { in: fade(), out: fade(), layout: true })
+    host.firstElementChild!.remove()
+    host.append(item('c'))
+    group.flush()
+    expect(animations).toHaveLength(0)
+    expect(Array.from(host.children).map((child) => child.id)).toEqual(['b', 'c'])
+  })
+  it('leaves a hidden tree alone', () => {
+    const host = list('a', 'b')
+    const group = createMotionGroup(host, { in: fade(), out: fade(), layout: true })
+    hidden.add(host)
+    host.firstElementChild!.remove()
+    host.append(item('c'))
+    group.flush()
+    expect(animations).toHaveLength(0)
+    expect(host.children).toHaveLength(2)
+  })
+  it('moves the remaining children while a removed one exits out of the flow', async () => {
+    const host = list('a', 'b', 'c')
+    const [a, b, c] = Array.from(host.children) as HTMLElement[]
+    place(a!, 0, 0)
+    place(b!, 0, 50)
+    place(c!, 0, 100)
+    const group = createMotionGroup(host, { out: fade(), layout: true })
+    a!.remove()
+    place(b!, 0, 0)
+    place(c!, 0, 50)
+    group.flush()
+    // The leaving child is pinned at the box it had.
+    expect(a!.style.position).toBe('absolute')
+    expect(a!.style.width).toBe('100px')
+    expect(a!.style.height).toBe('40px')
+    // The others start where they were drawn and spring up.
+    for (const moved of [b!, c!]) {
+      const [flip] = running(moved)
+      expect(flip!.keyframes[0]!.translate).toBe('0px 50px')
+      expect(flip!.keyframes.at(-1)!.translate).toBe('0px 0px')
+    }
+    group.flush()
+    expect(running(b!)).toHaveLength(1)
+    await settle()
+    expect(running(b!)).toHaveLength(0)
+    expect(a!.parentNode).toBeNull()
+  })
+  it('animates a layout switch on the container, with no child added or removed', async () => {
+    const host = list('a', 'b')
+    const [a, b] = Array.from(host.children) as HTMLElement[]
+    place(a!, 0, 0)
+    place(b!, 0, 50)
+    createMotionGroup(host, { layout: true })
+    // flex-direction: column → row
+    place(b!, 110, 0)
+    host.className = 'row'
+    await vi.waitFor(() => expect(running(b!)).toHaveLength(1))
+    expect(running(b!)[0]!.keyframes[0]!.translate).toBe('-110px 50px')
+    expect(running(a!)).toHaveLength(0)
+  })
+  it('takes unnoticed moves as they are when told a change is coming', () => {
+    const host = list('a', 'b')
+    const [a, b] = Array.from(host.children) as HTMLElement[]
+    place(a!, 0, 0)
+    place(b!, 0, 50)
+    const group = createMotionGroup(host, { layout: true })
+    // Something outside moved b without the group hearing of it.
+    place(b!, 0, 300)
+    group.record()
+    a!.remove()
+    place(b!, 0, 250)
+    group.flush()
+    expect(running(b!)[0]!.keyframes[0]!.translate).toBe('0px 50px')
+  })
+  it('removes leaving children and animations when destroyed', () => {
+    const host = list('a', 'b')
+    const group = createMotionGroup(host, { out: fade() })
+    const a = host.firstElementChild as HTMLElement
+    a.remove()
+    group.flush()
+    group.destroy()
+    expect(a.parentNode).toBeNull()
+    expect(running(a)).toHaveLength(0)
+  })
+})
+
+describe('Presence', () => {
+  function List({
+    strict = false,
+    ...props
+  }: Partial<React.ComponentProps<typeof Presence>> & { strict?: boolean }) {
+    const [ids, setIds] = useState(['a', 'b', 'c'])
+    const tree = (
+      <section>
+        <button onClick={() => setIds((current) => current.slice(1))}>remove</button>
+        <button onClick={() => setIds((current) => [...current, `n${current.length}`])}>add</button>
+        <Presence in={fade()} out={fade()} {...props}>
+          {ids.map((id) => (
+            <p key={id} id={id}>
+              {id}
+            </p>
+          ))}
+        </Presence>
+      </section>
+    )
+    return strict ? <StrictMode>{tree}</StrictMode> : tree
+  }
+  const ids = (container: Element) => Array.from(container.querySelectorAll('p')).map((p) => p.id)
+  const click = (container: Element, label: string) =>
+    act(() => {
+      Array.from(container.querySelectorAll('button'))
+        .find((button) => button.textContent === label)!
+        .click()
+    })
+
+  it('wraps its children without taking a box', () => {
+    const { container } = render(<List />)
+    const wrapper = container.querySelector('p')!.parentElement!
+    expect(wrapper.style.display).toBe('contents')
+    expect(animations).toHaveLength(0)
+  })
+  it('keeps a child React removed until its exit has played', async () => {
+    const { container } = render(<List />)
+    const a = container.querySelector('#a')!
+    click(container, 'remove')
+    expect(ids(container)).toEqual(['a', 'b', 'c'])
+    expect(running(a)).toHaveLength(1)
+    await settle()
+    expect(ids(container)).toEqual(['b', 'c'])
+  })
+  it('plays `in` for children React adds', () => {
+    const { container } = render(<List />)
+    click(container, 'add')
+    expect(running(container.querySelector('#n3')!)).toHaveLength(1)
+  })
+  it('survives StrictMode without animating the first render', async () => {
+    const { container } = render(<List strict />)
+    expect(animations).toHaveLength(0)
+    click(container, 'remove')
+    expect(ids(container)).toEqual(['a', 'b', 'c'])
+    await settle()
+    expect(ids(container)).toEqual(['b', 'c'])
+  })
+  it('uses the child as host with asChild', () => {
+    const { container } = render(
+      <Presence asChild in={fade()}>
+        <ul className="grid">
+          <li>one</li>
+        </ul>
+      </Presence>
+    )
+    expect(container.firstElementChild!.tagName).toBe('UL')
+    expect(container.querySelector('ul')!.style.display).toBe('')
+  })
+  it('moves siblings when React removes one', () => {
+    const { container } = render(<List layout />)
+    const [a, b, c] = Array.from(container.querySelectorAll('p'))
+    for (const row of [a!, b!, c!]) stack(row)
+    // The group first sees these boxes right before React's next commit.
+    click(container, 'remove')
+    expect(a!.style.position).toBe('absolute')
+    expect(a!.style.top).toBe('0px')
+    for (const moved of [b!, c!])
+      expect(running(moved).map((flip) => flip.keyframes[0]!.translate)).toEqual(['0px 50px'])
+  })
+  it('removes leaving children when it unmounts', () => {
+    const { container, unmount } = render(<List />)
+    click(container, 'remove')
+    unmount()
+    expect(document.querySelector('#a')).toBeNull()
+  })
+})

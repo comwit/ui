@@ -19,6 +19,30 @@ import { iconCatalog } from '@comwit/ui/icons/catalog' // Gallery metadata and c
 
 Icons accept `size` (default 24), `color` (`currentColor`), `strokeWidth` (default 1.65), `title`, and SVG attributes. Motion props (`animateOn`, `replayKey`), design rules, and contribution instructions are in [src/icons/README.md](src/icons/README.md). Browse the [icon gallery](https://library.comwit.io/ui/icons).
 
+## Motion (`Presence` and `@comwit/ui/motion`)
+
+`Presence` adds enter, exit and layout transitions to your own content without an animation library. Wrap the children that come and go and describe how they do it:
+
+```tsx
+import { Presence } from '@comwit/ui'
+import { fade, fly } from '@comwit/ui/motion'
+
+<ul className="relative grid grid-cols-3 gap-3">
+  <Presence in={fly({ y: 12 })} out={fade()} layout>
+    {items.map((item) => (
+      <Card key={item.id} item={item} />
+    ))}
+  </Presence>
+</ul>
+```
+
+- A child that appears plays `in`. A child React removes stays on screen until `out` has played.
+- With `layout`, the remaining children spring to their new places: a grid closing a gap, a reordered list, a flex container switching between row and column. `layout="size"` also scales them from their old size.
+- `Presence` renders a `display: contents` wrapper, so it does not take part in layout. `asChild` makes your own element the host.
+- `initial` plays `in` on first render, `spring` sets the layout spring, `reducedMotion` overrides `prefers-reduced-motion`, and `onExitComplete` reports each removed element.
+
+`@comwit/ui/motion` is the engine underneath, with no React and no dependencies: the spring integrator, Web Animations playback, the `fade`, `fly`, `scale`, `blur` and `collapse` transitions, FLIP layout animation, and `createMotionGroup` for use outside React. See [src/motion/README.md](src/motion/README.md).
+
 ## Design
 
 - **The main barrel is the public entry point** (`@comwit/ui`). Primitives use namespace exports to avoid name collisions.
@@ -29,7 +53,7 @@ Icons accept `size` (default 24), `color` (`currentColor`), `strokeWidth` (defau
 - **Engine selection:** overlay, disclosure, and form-control behavior uses in-house ports of Radix Primitives. Accessibility wiring uses React Aria; `text-field` and `autocomplete` use `react-aria`/`react-stately` rather than reinventing ARIA.
 - **Custom headless primitives:** `Button` (press/ripple/asChild), `Input`/`Textarea` (IME-safe), `TextField` (compound field), and `Autocomplete` (combobox).
 - **App shells, gestures, and chat:** behavior lives here and visuals in templates. `AppBar.Root` exposes flow/pinned/reveal through `data-state`; `BottomNav.Root/Item` handles selection, compact mode, and expansion; `DragScroller.Root/Track` handles dragging, inertia, wheel, and keyboard scrolling. `PullToRefresh.Root/Scroller/Indicator` exposes pull gestures through `--ptr-pull` and `data-state`. `AppShell.Root/Scroller/Indicator` combines one `<main>` scroller, scroll intent, and pull-to-refresh with required structural inline styles. `NavDepthProvider`/`useBackNavigation` goes back with in-app history or replaces with a parent route after direct entry. `Chat.Root/List/ScrollToBottom/Message/MessageContent/Bubble/Composer/ComposerInput/ComposerSubmit/ComposerStop` provides react-virtuoso virtualization, messenger/assistant scroll rules, Enter/IME handling, and automatic height.
-- **Directly exported hooks:** `ScrollChromeProvider`/`useScrollChrome` shares scroll intent between app bars and bottom navigation; `useMobile`/`useMobileDevice` detects mobile presentation/devices; `useGlassLens` generates refractive-glass displacement maps; `usePresenceAnimation` animates overlay entry/exit with the Web Animations API, retains closing parts until completion, and preserves motion when reversing.
+- **Directly exported hooks:** `ScrollChromeProvider`/`useScrollChrome` shares scroll intent between app bars and bottom navigation; `useMobile`/`useMobileDevice` detects mobile presentation/devices; `useGlassLens` generates refractive-glass displacement maps; `usePresenceAnimation` animates overlay entry/exit with the Web Animations API, retains closing parts until completion, and preserves motion when reversing. `Presence` does the same for your own lists, grids and conditional content.
 - **Radix-based primitives:** accordion, avatar, collapsible, dialog, dropdown-menu, popover, select, tabs, checkbox, radio-group, and switch.
 
 ## Styling boundaries
