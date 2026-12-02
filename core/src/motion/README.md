@@ -37,15 +37,15 @@ list.classList.toggle('flex-row') // the children spring to their new places
 group.destroy()
 ```
 
-The group notices changes through a MutationObserver (the host's child list, the container's `class` and `style`) and a ResizeObserver (the container and the children). Call `group.flush()` after a change to handle it at once, and `group.record()` right before one when you can, so boxes that moved unnoticed are not animated from stale positions. The React binding does both around every commit.
+The group notices changes through a MutationObserver (the host's child list, the container's attributes) and a ResizeObserver (the container and the children). Call `group.flush()` after a change to handle it at once, and `group.record()` right before one when you can, so boxes that moved unnoticed are not animated from stale positions. The React binding does both around every commit.
 
 What caused a move decides whether it animates:
 
-| Cause                                                                                                 | Children                                                                                                     |
-| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| The child list changes, the container's `class` or `style` changes, or `flush()` is called            | spring to their new places                                                                                   |
-| The container's width changes                                                                         | spring once, then follow directly while it keeps changing (a dragged splitter, a sliding drawer, the window) |
-| A child resizes on its own (streaming text, a section opening inside a card, a `collapse` transition) | follow directly                                                                                              |
+| Cause                                                                                                                    | Children                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| The child list changes, an attribute of the container changes (a class, a style, a `data-state`), or `flush()` is called | spring to their new places                                                                                   |
+| The container is resized from outside: it alone changes size, or its width changes                                       | spring once, then follow directly while it keeps changing (a dragged splitter, a sliding drawer, the window) |
+| A child resizes on its own (streaming text, a section opening inside a card, a `collapse` transition)                    | follow directly                                                                                              |
 
 Springing after a size that changes every frame only makes the neighbours lag behind it and overlap.
 
@@ -61,9 +61,11 @@ createMotionGroup(list, {
 })
 ```
 
-When a child appears whose identity equals that of exactly one leaving child, it takes over from it: the same transition from the same progress and speed, and a move that starts at the box the leaving child was drawn at. The leaving child is removed at once, so on screen its exit simply turns around. With two leaving children of the same identity, nothing is matched. The React binding supplies `identity` from keys.
+When a child appears whose identity equals that of exactly one leaving child, it takes over from it: the same transition from the same progress and speed, and a move that starts at the box the leaving child was drawn at. The leaving child is removed at once, so on screen its exit simply turns around. Both sides have to be unique: with two leaving children of that identity, or two arriving ones, nothing is matched. An element replaced by another of the same identity in one change is swapped at once. The React binding supplies `identity` from keys.
 
 With `layout`, the container's own computed `width` and `height` are tracked like a child's box. When a change to the children alters them, the container springs from the size it was drawn at to its new one, and the animation is removed when it settles, so the container is never left with a fixed size. Whatever follows the container moves along with it. Only changes the group animates start this; while it plays, resizes are taken to be its own doing.
+
+The container is resized first and the children are measured after, with the container still at its starting size. Where a child's place depends on the container's size (centred or end-aligned content, stretched or wrapping items), the container's animation already carries the child from there to its final place, and a box read at the final size would count that part twice. If the content changes size on its own while the animation plays, the container carries on to the new size when it settles. A dimension the box does not obey, such as the height of a flex item with a `flex-basis`, is left alone. Two groups under one container share one size animation.
 
 The container defaults to the host. If that is a `display: contents` element, the nearest ancestor with a box is used instead.
 
@@ -99,6 +101,10 @@ run = animateSpring(element, {
 - With `layout` (position only), a child that grows in the same change that moves its neighbours covers them until they arrive. Use `layout="size"` where children change size.
 - A leaving child has been unmounted by the framework. Its own scroll position, iframes and playing media are reset when it is put back.
 - Layout does not animate while the window, or the container, is being resized continuously.
+- A layout switched from further up (an ancestor's class) is noticed through the container's size. If the items stretch with it, that cannot be told apart from a child growing, and the children follow directly; call `flush()` after such a switch. A container fitted to its content along the inline axis is read the same way when two or more children resize with it.
+- While the container's size springs, children sized against it (`height: 100%`, stretched items) are laid out at the passing size, and wrapping content changes line at a threshold, not gradually. An author `min-height` or `max-height` still clamps. Nothing is clipped: content can extend past the container's edge until it arrives.
+- `layout` and `collapse` are not meant for the same group.
+- A returning item's images are new elements. A cached image normally paints at once, but this has not been measured.
 - Not checked: CSS `zoom`, right-to-left layouts, Firefox.
 - Other content in the same container, which is not a child of the host, is not moved: it jumps while the container around it springs. Keep only the host's children in the container.
 - While the container grows, an entering child can extend past its edge for a few frames.

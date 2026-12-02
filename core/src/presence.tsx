@@ -28,7 +28,8 @@
  * - If the same key returns while its child is still leaving (an undo, a filter switched back), the exit turns
  *   around: the new element continues from the leaving one's pose, position and speed, and the leaving one is
  *   dropped. Presence pairs keys with DOM children by order, which holds as long as each child renders one
- *   element; where it does not, the returning child simply plays `in`.
+ *   element; where it does not, the returning child simply plays `in`. A `data-presence-key` attribute on
+ *   the element names it outright and takes precedence.
  * - Springs are integrated up front and played by the Web Animations API (see ./motion); nothing runs per frame
  *   in JS, and a change that arrives mid-flight continues from the current position and velocity.
  */
@@ -102,6 +103,7 @@ const Presence = React.forwardRef<HTMLElement, PresenceProps>(function Presence(
   const identityRef = React.useRef({
     keys: [] as string[],
     keyOf: new WeakMap<Element, string>(),
+    nodeOf: new Map<string, Element>(),
     seen: new WeakSet<Element>(),
   })
 
@@ -114,9 +116,25 @@ const Presence = React.forwardRef<HTMLElement, PresenceProps>(function Presence(
     const fresh = Array.from(host.children).filter((node) => !identity.seen.has(node))
     // One element per child, so the two lists line up. Otherwise this commit's children stay unidentified.
     if (added.length === fresh.length)
-      fresh.forEach((node, index) => identity.keyOf.set(node, added[index]!))
+      fresh.forEach((node, index) => {
+        identity.keyOf.set(node, added[index]!)
+        identity.nodeOf.set(added[index]!, node)
+      })
     for (const node of fresh) identity.seen.add(node)
+    for (const key of identity.nodeOf.keys()) if (!keys.includes(key)) identity.nodeOf.delete(key)
     identity.keys = keys
+    // Children that are paired correctly stand in the DOM in the order of their keys. If they do not, a
+    // pairing was a wrong guess (one child rendered nothing while another rendered two elements): forget
+    // them all rather than let an exit turn around into the wrong element.
+    const placed = Array.from(host.children).flatMap((node) => {
+      const key = identity.keyOf.get(node)
+      return key !== undefined && identity.nodeOf.get(key) === node ? [key] : []
+    })
+    const expected = keys.filter((key) => placed.includes(key))
+    if (placed.some((key, index) => key !== expected[index])) {
+      for (const node of identity.nodeOf.values()) identity.keyOf.delete(node)
+      identity.nodeOf.clear()
+    }
     const options: MotionGroupOptions = {
       in: enter === undefined ? transition : enter,
       out: out === undefined ? transition : out,
@@ -125,7 +143,7 @@ const Presence = React.forwardRef<HTMLElement, PresenceProps>(function Presence(
       initial,
       reducedMotion,
       onExitComplete,
-      identity: (element) => identity.keyOf.get(element),
+      identity: (element) => element.dataset.presenceKey ?? identity.keyOf.get(element),
       // A display: contents wrapper has no box; the element that lays the children out is its parent.
       container: asChild ? host : host.parentElement,
     }

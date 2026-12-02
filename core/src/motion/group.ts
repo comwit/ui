@@ -26,12 +26,13 @@
  * by a ResizeObserver on the container and the children, and by explicit flush() calls. All of them run before
  * the next paint, and handling a change twice does nothing the second time.
  *
- * What moves the children decides whether they animate. A change to the child list, to the container's class
- * or style, or one announced with flush(), animates. So does a container whose inline size (its width) changes:
- * once, and while it keeps changing (a dragged splitter, a drawer sliding open) the children follow it
- * directly. A child that resizes on its own (streaming text, a section opening inside a card, a `collapse`
- * transition) moves its neighbours directly as well, even though the container grows with it: springing after
- * a size that changes every frame only makes them lag behind it and overlap.
+ * What moves the children decides whether they animate. A change to the child list, to an attribute of the
+ * container (a class, a style, a data-state), or one announced with flush(), animates. So does a container
+ * that is resized from outside, alone or in its inline size (its width): once, and while it keeps changing
+ * (a dragged splitter, a drawer sliding open) the children follow it directly. A child that resizes on its
+ * own (streaming text, a section opening inside a card, a `collapse` transition) moves its neighbours
+ * directly as well, even though the container grows with it: springing after a size that changes every frame
+ * only makes them lag behind it and overlap.
  *
  * Children of a host that is itself removed do not play exits: the observer sees nothing, as it should.
  */
@@ -91,7 +92,11 @@ export interface MotionGroup {
    * taken as they are, instead of being animated from where they used to be.
    */
   record(): void
-  /** Handle every pending change now. The observers call it too; calling it again is harmless. */
+  /**
+   * Handle every pending change now. The observers call it too; calling it again is harmless. Call it from
+   * the task that made the change, as an event handler or a framework commit does. From inside
+   * requestAnimationFrame a move that is retargeted skips one frame ahead.
+   */
   flush(): void
   /** Stop observing, remove leaving children and every animation. */
   destroy(): void
@@ -132,6 +137,14 @@ const RESIZE_QUIET_MS = 150
  */
 const EXIT_SLACK_MS = 400
 
+/**
+ * A container's computed width and height, and the animation that is taking them there. The container belongs
+ * to whoever wrote it, not to one group: two groups under one parent share this state instead of each
+ * animating the same element.
+ */
+type Frame = { size?: number[]; animation?: SpringAnimation }
+const frames = new WeakMap<Element, Frame>()
+
 export function createMotionGroup(
   host: HTMLElement,
   initial: MotionGroupOptions = {}
@@ -145,8 +158,13 @@ export function createMotionGroup(
   /** The element whose box lays the children out, and its inline size as the ResizeObserver last reported it. */
   let container: Element | null = null
   let inlineSize: number | undefined
-  /** The container's own computed width and height, and the animation that is taking them there. */
-  let frame: { size?: number[]; animation?: SpringAnimation } = {}
+  const idle: Frame = {}
+  const frameOf = () => {
+    if (!container) return idle
+    let frame = frames.get(container)
+    if (!frame) frames.set(container, (frame = {}))
+    return frame
+  }
   /** The host's element children as of the last flush, leaving ones included. */
   let order: HTMLElement[] = []
   const items = new Map<HTMLElement, Item>()
@@ -249,13 +267,16 @@ export function createMotionGroup(
     if (item.presence) playIn(element, item, item.presence.source)
   }
 
-  /** The one leaving child that stands for the same thing as `element`, if there is exactly one. */
-  const counterpart = (element: HTMLElement) => {
-    const id = options.identity?.(element)
-    if (id === undefined || id === null) return
-    const same = [...items].filter(
-      ([other, item]) => item.exiting && options.identity!(other) === id
-    )
+  /**
+   * The one leaving child that stands for the same thing as `element`. Both sides have to be unique: with two
+   * leaving children of that identity, or two `arriving` ones, there is no telling which continues which.
+   */
+  const counterpart = (element: HTMLElement, arriving: HTMLElement[]) => {
+    const identity = options.identity
+    const id = identity?.(element)
+    if (!identity || id === undefined || id === null) return
+    if (arriving.filter((other) => identity(other) === id).length !== 1) return
+    const same = [...items].filter(([other, item]) => item.exiting && identity(other) === id)
     return same.length === 1 ? same[0] : undefined
   }
 
@@ -417,11 +438,17 @@ export function createMotionGroup(
    * follows the container moves along instead of jumping. `from` is where a size animation that was stopped
    * for this change had got to. Only the dimension that changed is animated, and the animation is removed
    * when it settles: the container is never left with a fixed size.
+   *
+   * This runs before the children are measured. Their new boxes have to be read with the container still at
+   * its starting size: where a child's place depends on the container's size (centred or end-aligned content,
+   * stretched or wrapping items), the container's own animation already carries the child from there to its
+   * final place, and a box read at the final size would count that part of the move twice.
    */
   const syncFrame = (visible: boolean, animate: boolean, from?: Pose) => {
+    const frame = frameOf()
     if (!options.layout || !visible) {
       frame.animation?.cancel()
-      frame = {}
+      if (container) frames.delete(container)
       return
     }
     // Still playing: this run was a resize, quite possibly the one this animation is causing.
@@ -431,28 +458,47 @@ export function createMotionGroup(
     frame.size = next
     if (!animate || !next || !previous || !container) return
     const velocity = from?.velocity ?? [0, 0]
-    const [wide, tall] = next.map(
+    let axes = next.map(
       (value, index) =>
         Math.abs(value - previous[index]!) >= 0.5 || Math.abs(velocity[index]!) >= LAYOUT_REST.speed
     )
-    if (!wide && !tall) return
-    const animation = animateSpring(container, {
-      spring: options.spring ?? LAYOUT,
-      from: previous,
-      to: next,
-      velocity,
-      rest: LAYOUT_REST,
-      advance: !!from && !drawing,
-      frame: ([width = 0, height = 0]) => ({
-        ...(wide ? { width: `${Math.max(0, width)}px` } : null),
-        ...(tall ? { height: `${Math.max(0, height)}px` } : null),
-      }),
-    })
+    const start = (advance: boolean) =>
+      animateSpring(container!, {
+        spring: options.spring ?? LAYOUT,
+        from: previous,
+        to: next,
+        velocity,
+        rest: LAYOUT_REST,
+        advance,
+        frame: ([width = 0, height = 0]) => ({
+          ...(axes[0] ? { width: `${Math.max(0, width)}px` } : null),
+          ...(axes[1] ? { height: `${Math.max(0, height)}px` } : null),
+        }),
+      })
+    if (!axes.some(Boolean)) return
+    let animation = start(!!from && !drawing)
+    // Not every box obeys: a flex item with a flex-basis keeps its size whatever `width` says. Where the
+    // first keyframe did not take, that dimension is left alone.
+    const drawn = measureFrame()
+    const meant = animation.sample().position
+    const obeyed = axes.map(
+      (animated, index) => animated && !!drawn && Math.abs(drawn[index]! - meant[index]!) < 1
+    )
+    if (obeyed.some((took, index) => took !== axes[index])) {
+      animation.cancel()
+      axes = obeyed
+      if (!axes.some(Boolean)) return
+      animation = start(!!from && !drawing)
+    }
     frame.animation = animation
     void animation.finished.then((settled) => {
       if (!settled || frame.animation !== animation) return
       animation.cancel()
       frame.animation = undefined
+      // The content may have changed size on its own while this played (text streaming in). Then the
+      // container is not where its content now puts it: carry on to there instead of jumping.
+      if (!destroyed && container && rendered())
+        syncFrame(true, allowed(), { position: next, velocity: [0, 0] })
     })
   }
 
@@ -468,6 +514,7 @@ export function createMotionGroup(
 
     // A deliberate change decides the container's size anew: stop the size animation, remembering where it
     // was, so that everything below is measured against the size the content really has.
+    const frame = frameOf()
     let resizing: Pose | undefined
     if (!resized && frame.animation) {
       resizing = frame.animation.sample()
@@ -489,9 +536,9 @@ export function createMotionGroup(
       else forget(element)
     })
     leave(leaving)
-    for (const element of current) {
-      if (items.has(element)) continue
-      const old = visible ? counterpart(element) : undefined
+    const arriving = current.filter((element) => !items.has(element))
+    for (const element of arriving) {
+      const old = visible ? counterpart(element, arriving) : undefined
       if (old) takeOver(element, old)
       else enter(element, visible && (started || !!options.initial))
     }
@@ -505,8 +552,8 @@ export function createMotionGroup(
     const outside = resized === 'container' && !frame.animation
     const steady = outside && now - lastResize > RESIZE_QUIET_MS
     if (outside) lastResize = now
-    sync(visible, allowed() && (!resized || steady))
     syncFrame(visible, allowed() && !resized, resizing)
+    sync(visible, allowed() && (!resized || steady))
     mutationObserver?.takeRecords()
   }
 
@@ -517,16 +564,22 @@ export function createMotionGroup(
   const resizeObserver =
     typeof ResizeObserver === 'function'
       ? new ResizeObserver((entries) => {
-          // The container's inline size is set from outside; its block size follows its content. Only the
-          // first says that the container, and not a child, is what changed.
+          // Who resized? The container alone: something outside did it (an ancestor's layout switched, a
+          // sibling of the container grew). The container together with children: its inline size is set
+          // from outside while its block size follows its content, so a change of inline size is the
+          // container's doing, unless a single child changed with it, which is then that child growing
+          // inside a container that fits its content. Anything else is the children's own.
           const own = entries.find((entry) => entry.target === container)
+          const others = entries.length - (own ? 1 : 0)
           const size = own
             ? (own.contentBoxSize?.[0]?.inlineSize ?? own.contentRect.width)
             : inlineSize
-          const widened = inlineSize !== undefined && size !== inlineSize
+          const first = inlineSize === undefined
+          const widened = !first && size !== inlineSize
           inlineSize = size
+          const outside = !!own && !first && (others === 0 || (widened && others !== 1))
           drawing = true
-          run(mutationObserver?.takeRecords() ?? [], widened ? 'container' : 'children')
+          run(mutationObserver?.takeRecords() ?? [], outside ? 'container' : 'children')
           drawing = false
         })
       : null
@@ -540,9 +593,9 @@ export function createMotionGroup(
     // A display: contents element has no box. Its children are laid out by the nearest ancestor that has one.
     while (container && getComputedStyle(container).display === 'contents')
       container = container.parentElement
-    const attributes = { attributes: true, attributeFilter: ['class', 'style'] }
-    // A class or style change on the container (flex direction, grid columns) re-lays-out its children
-    // without any of them, or the container, necessarily changing size.
+    // An attribute change on the container (a class, a style, a data-state the styles key on) re-lays-out its
+    // children without any of them, or the container, necessarily changing size.
+    const attributes = { attributes: true }
     mutationObserver?.observe(host, {
       childList: true,
       ...(container === host ? attributes : null),
@@ -567,6 +620,7 @@ export function createMotionGroup(
 
     record() {
       if (destroyed || !options.layout || !rendered()) return
+      const frame = frameOf()
       if (!frame.animation) frame.size = measureFrame()
       const measured: [Item, Box][] = []
       for (const [element, item] of items)
@@ -582,7 +636,7 @@ export function createMotionGroup(
     destroy() {
       destroyed = true
       for (const [element, item] of [...items]) forget(element, item.exiting)
-      frame.animation?.cancel()
+      frameOf().animation?.cancel()
       order = []
       resizeObserver?.disconnect()
       mutationObserver?.disconnect()

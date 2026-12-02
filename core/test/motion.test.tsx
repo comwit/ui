@@ -18,14 +18,21 @@ import {
   type Box,
 } from '../src/motion'
 
+/**
+ * The size an element has by its own styles while a width or height animation overrides it. A test changes it
+ * here to say that the content changed size mid-animation.
+ */
+const natural = new WeakMap<Element, Record<string, string>>()
+
 /** A stand-in for the Web Animations API: records what was asked and lets the test move time. */
 class FakeAnimation {
-  currentTime = 0
   effect: unknown = {}
   cancelled = false
   finished: Promise<unknown>
+  private time = 0
   private resolve!: (value: unknown) => void
   private reject!: (reason: unknown) => void
+  private sized: string[]
   constructor(
     readonly element: Element,
     readonly keyframes: Keyframe[],
@@ -35,9 +42,37 @@ class FakeAnimation {
       this.resolve = resolve
       this.reject = reject
     })
+    const style = (element as HTMLElement).style
+    this.sized = ['width', 'height'].filter((property) => property in keyframes[0]!)
+    if (this.sized.length && !natural.has(element))
+      natural.set(element, {
+        width: style.getPropertyValue('width'),
+        height: style.getPropertyValue('height'),
+      })
+    this.draw()
+  }
+  get currentTime() {
+    return this.time
+  }
+  set currentTime(value: number) {
+    this.time = value
+    this.draw()
+  }
+  /** Width and height keyframes change layout, which the code reads back: apply them as a browser would. */
+  private draw() {
+    const last = this.keyframes.length - 1
+    const index = Math.round((this.time / Number(this.options.duration)) * last)
+    const keyframe = this.keyframes[Math.min(Math.max(index, 0), last)]!
+    for (const property of this.sized)
+      (this.element as HTMLElement).style.setProperty(property, String(keyframe[property]))
   }
   cancel() {
     this.cancelled = true
+    if (this.sized.length) {
+      for (const [property, value] of Object.entries(natural.get(this.element) ?? {}))
+        (this.element as HTMLElement).style.setProperty(property, value)
+      natural.delete(this.element)
+    }
     this.reject(new Error('AbortError'))
   }
   finish() {
@@ -545,19 +580,50 @@ describe('motion group', () => {
     group.flush()
     expect(running(b!)[0]!.keyframes[0]!.translate).toBe('-400px 0px')
   })
+  it('animates when the container alone was resized, as when an ancestor switches layout', () => {
+    const host = list('a', 'b')
+    const [a, b] = Array.from(host.children) as HTMLElement[]
+    place(b!, 0, 50)
+    createMotionGroup(host, { layout: true })
+    resize([host, 300], [a!, 100], [b!, 100])
+    // Same width, fixed-size children: only the container's entry arrives.
+    place(b!, 110, 0)
+    resize([host, 300])
+    expect(running(b!)[0]!.keyframes[0]!.translate).toBe('-110px 50px')
+  })
+  it('follows a single child that widens a container fitted to its content', () => {
+    const host = list('a', 'b')
+    const [a, b] = Array.from(host.children) as HTMLElement[]
+    place(b!, 110, 0)
+    createMotionGroup(host, { layout: true })
+    resize([host, 210], [a!, 100], [b!, 100])
+    place(a!, 0, 0, 300, 40)
+    place(b!, 310, 0)
+    resize([host, 410], [a!, 300])
+    expect(animations).toHaveLength(0)
+  })
+  it('notices a data attribute on the container that its styles key on', async () => {
+    const host = list('a', 'b')
+    const [, b] = Array.from(host.children) as HTMLElement[]
+    place(b!, 0, 50)
+    createMotionGroup(host, { layout: true })
+    place(b!, 110, 0)
+    host.dataset.orientation = 'horizontal'
+    await vi.waitFor(() => expect(running(b!)).toHaveLength(1))
+  })
   it('springs once when the container changes width, then follows while it keeps changing', () => {
     const host = list('a', 'b')
     const [, b] = Array.from(host.children) as HTMLElement[]
     place(b!, 0, 50)
     createMotionGroup(host, { layout: true })
-    resize([host, 300])
+    resize([host, 300], [b!, 100])
     place(b!, 200, 0)
-    resize([host, 500])
+    resize([host, 500], [host.firstElementChild!, 100], [b!, 100])
     const [first] = running(b!)
     expect(first!.keyframes[0]!.translate).toBe('-200px 50px')
     // The next step of the same resize starts no new spring; the first one settles on the moving box.
     place(b!, 210, 0)
-    resize([host, 510])
+    resize([host, 510], [host.firstElementChild!, 100], [b!, 100])
     expect(running(b!)).toEqual([first])
   })
   it('animates a layout switch on the container, with no child added or removed', async () => {
@@ -677,13 +743,70 @@ describe('motion group', () => {
     group.flush()
     running(host)[0]!.currentTime = 80
     host.firstElementChild!.remove()
-    host.style.height = '50px'
+    natural.get(host)!.height = '50px'
     group.flush()
     const [size] = running(host)
     const start = parseFloat(String(size!.keyframes[0]!.height))
     expect(start).toBeLessThan(150)
     expect(start).toBeGreaterThan(100)
     expect(size!.keyframes.at(-1)!.height).toBe('50px')
+  })
+  it('swaps at once when an element is replaced by another with the same identity', () => {
+    const host = list('a', 'b')
+    const a = host.firstElementChild as HTMLElement
+    a.dataset.id = 'one'
+    const group = createMotionGroup(host, {
+      in: fly({ y: 20 }),
+      out: fade(),
+      identity: (element) => element.dataset.id,
+    })
+    const other = item('a2')
+    other.dataset.id = 'one'
+    a.replaceWith(other)
+    group.flush()
+    expect(a.parentNode).toBeNull()
+    // Nothing to see: the new element is fully present from its first frame.
+    for (const animation of running(other))
+      for (const keyframe of animation.keyframes) expect(keyframe).toMatchObject({ opacity: 1 })
+  })
+  it('does not guess when two arriving children share an identity', () => {
+    const host = list('a', 'b')
+    const a = host.firstElementChild as HTMLElement
+    a.dataset.id = 'one'
+    const group = createMotionGroup(host, {
+      in: fly({ y: 20 }),
+      out: fade(),
+      identity: (element) => element.dataset.id,
+    })
+    a.remove()
+    group.flush()
+    const [first, second] = [item('c'), item('d')]
+    first.dataset.id = second.dataset.id = 'one'
+    host.append(first, second)
+    group.flush()
+    expect(a.parentNode).toBe(host)
+    expect(running(first)[0]!.keyframes[0]).toMatchObject({ opacity: 0 })
+    expect(running(second)[0]!.keyframes[0]).toMatchObject({ opacity: 0 })
+  })
+  it('measures the children with the container still at its starting size', () => {
+    const host = list('a', 'b')
+    const [, b] = Array.from(host.children) as HTMLElement[]
+    host.style.cssText = 'width: 200px; height: 100px'
+    // b is end-aligned: where it sits depends on how wide the container is drawn.
+    boxes.set(b!, () => ({
+      left: parseFloat(host.style.width) - 100,
+      top: 0,
+      width: 100,
+      height: 40,
+    }))
+    const group = createMotionGroup(host, { layout: true })
+    host.firstElementChild!.remove()
+    host.style.width = '100px'
+    group.flush()
+    expect(running(host)[0]!.keyframes[0]).toEqual({ width: '200px', offset: 0 })
+    // The container is still drawn 200px wide, so b has not moved yet: its own animation has nothing to
+    // add, and the container's will carry it the rest of the way.
+    expect(running(b!)).toHaveLength(0)
   })
   it("leaves the container's size alone when it is resized from outside", () => {
     const host = list('a')
