@@ -27,7 +27,7 @@ Icons accept `size` (default 24), `color` (`currentColor`), `strokeWidth` (defau
 import { Presence } from '@comwit/ui'
 import { fade, fly } from '@comwit/ui/motion'
 
-<ul className="relative grid grid-cols-3 gap-3">
+;<ul className="relative grid grid-cols-3 gap-3">
   <Presence in={fly({ y: 12 })} out={fade()} layout>
     {items.map((item) => (
       <Card key={item.id} item={item} />

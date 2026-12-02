@@ -17,6 +17,11 @@ export interface TransitionConfig {
   style: (t: number) => Keyframe
   /** Spring that moves t. Defaults to a short spring without bounce. */
   spring?: SpringConfig
+  /**
+   * The styles change the element's size, so its neighbours are moved by the layout on every frame. A group
+   * then leaves them to it and does not watch sizes while the transition plays.
+   */
+  resizes?: boolean
 }
 
 /** A config, or a function that reads the element first (its size, its parent's gap) and returns one. */
@@ -140,6 +145,7 @@ export function collapse({ axis = 'y', opacity = 0, spring }: Collapse = {}): Tr
         return frame
       },
       spring,
+      resizes: true,
     }
   }
 }

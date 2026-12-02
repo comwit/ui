@@ -154,6 +154,7 @@ function travel(element: HTMLElement, from: Pose, options: SharedLayoutOptions):
       cancelled
         ? { position: [...rest], velocity: [0, 0, 0, 0] }
         : sampleSpring(track, Number(playing[0]!.currentTime ?? 0)),
+    painted: () => cancelled || playing[0]!.startTime !== null,
     finished: playing[0]!.finished.then(
       () => true,
       () => false

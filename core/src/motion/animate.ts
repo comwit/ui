@@ -45,6 +45,11 @@ export interface SpringAnimation {
   readonly duration: number
   /** Values and velocities right now. Feed them to the next animateSpring to continue the motion elsewhere. */
   sample(): { position: number[]; velocity: number[] }
+  /**
+   * Whether a frame of it has been on screen. An animation made in this very task has not been painted, and
+   * one that takes over from it has no pose to skip past.
+   */
+  painted(): boolean
   /** Resolves true once the spring has played to rest, false if it was cancelled first. */
   readonly finished: Promise<boolean>
   /** Stops playback and removes the animated styles. */
@@ -65,6 +70,7 @@ function settled(to: readonly number[]): SpringAnimation {
     to,
     duration: 0,
     sample: () => ({ position: [...to], velocity: to.map(() => 0) }),
+    painted: () => true,
     finished: Promise.resolve(true),
     cancel() {},
   }
@@ -97,6 +103,8 @@ export function animateSpring(element: Element, options: SpringAnimationOptions)
       cancelled
         ? { position: [...to], velocity: to.map(() => 0) }
         : sampleSpring(track, Number(animation.currentTime ?? 0) - delay),
+    // The start time is set when the browser first draws it; until then it is only pending.
+    painted: () => cancelled || animation.startTime !== null,
     finished: animation.finished.then(
       () => true,
       () => false

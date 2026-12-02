@@ -132,9 +132,9 @@ interface Memory {
   nodes: Map<string, HTMLElement[]>
   owned: WeakSet<Element>
   seen: WeakSet<Element>
-  /** What each child's own ref was last given, and the callbacks that record it. */
+  /** What each child's own ref was last given, and the refs that record it alongside the child's own. */
   refs: Map<string, unknown>
-  setters: Map<string, (node: unknown) => void>
+  setters: Map<string, { own: React.Ref<unknown> | undefined; ref: React.Ref<unknown> }>
 }
 
 const FORWARD_REF = Symbol.for('react.forward_ref')
@@ -357,13 +357,17 @@ const Presence = React.forwardRef<HTMLElement, PresenceProps>(function Presence(
     if (!entry.element) return entry.node
     let child = entry.node as React.ReactElement
     if (takesRef(child.type)) {
-      let record = memory.setters.get(entry.key)
-      if (!record) {
-        record = (node) => void memory.refs.set(entry.key, node)
-        memory.setters.set(entry.key, record)
+      // The same ref object for as long as the child's own ref is the same one: a new function on every
+      // render would have React detach and attach it each time, and the child's own ref with it.
+      const own = refOf(child)
+      let setter = memory.setters.get(entry.key)
+      if (!setter || setter.own !== own) {
+        const key = entry.key
+        setter = { own, ref: composeRefs(own, (node: unknown) => void memory.refs.set(key, node)) }
+        memory.setters.set(key, setter)
       }
       child = React.cloneElement(child as React.ReactElement<{ ref?: React.Ref<unknown> }>, {
-        ref: composeRefs(refOf(child), record),
+        ref: setter.ref,
       })
     }
     return (

@@ -29,12 +29,15 @@ const natural = new WeakMap<Element, Record<string, string>>()
 /** A stand-in for the Web Animations API: records what was asked and lets the test move time. */
 class FakeAnimation {
   effect: unknown = {}
+  /** null until the browser has drawn a frame of it. A test that moves time has it drawn. */
+  startTime: number | null = null
   cancelled = false
   finished: Promise<unknown>
   private time = 0
   private resolve!: (value: unknown) => void
   private reject!: (reason: unknown) => void
   private sized: string[]
+  private drawn = false
   constructor(
     readonly element: Element,
     readonly keyframes: Keyframe[],
@@ -52,11 +55,14 @@ class FakeAnimation {
         height: style.getPropertyValue('height'),
       })
     this.draw()
+    // Whatever is set from here on comes from a test, after the code under test made the animation.
+    queueMicrotask(() => (this.drawn = true))
   }
   get currentTime() {
     return this.time
   }
   set currentTime(value: number) {
+    if (this.drawn) this.startTime = 0
     this.time = value
     this.draw()
   }
@@ -86,6 +92,8 @@ class FakeAnimation {
 let animations: FakeAnimation[]
 let reduced: boolean
 let resizeObservers: ResizeObserverCallback[]
+/** How often any group started and stopped watching sizes. */
+const watching = { observed: 0, disconnected: 0 }
 /** Reports resized elements, each with its new width, to every group, as the browser's ResizeObserver would. */
 const resize = (...targets: [Element, number][]) => {
   const entries = targets.map(([target, width]) => ({
@@ -129,9 +137,13 @@ beforeEach(() => {
       constructor(callback: ResizeObserverCallback) {
         resizeObservers.push(callback)
       }
-      observe() {}
+      observe() {
+        watching.observed++
+      }
       unobserve() {}
-      disconnect() {}
+      disconnect() {
+        watching.disconnected++
+      }
     }
   )
   Object.defineProperty(Element.prototype, 'animate', {
@@ -971,20 +983,94 @@ describe('motion group, driven by a framework', () => {
     group.flush()
     expect(running(footer)[0]!.keyframes[0]!.translate).toBe('0px 50px')
   })
-  it('follows a container whose attributes change over and over', async () => {
+  it('follows a container whose inline style is written over and over', async () => {
     const host = list('a', 'b')
     const [, b] = Array.from(host.children) as HTMLElement[]
     place(b!, 0, 50)
     createMotionGroup(host, { layout: true })
     place(b!, 10, 50)
-    host.dataset.width = '1'
+    host.style.setProperty('--width', '1')
     await vi.waitFor(() => expect(running(b!)).toHaveLength(1))
     const [first] = running(b!)
-    // The next step of the same drag, right away: followed, not sprung again.
+    // The next step of the same drag, right away: not answered with another spring.
     place(b!, 20, 50)
-    host.dataset.width = '2'
+    host.style.setProperty('--width', '2')
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(running(b!)).toEqual([first])
+  })
+  it('answers every change of a state attribute, however close together', async () => {
+    const host = list('a', 'b')
+    const [, b] = Array.from(host.children) as HTMLElement[]
+    place(b!, 0, 50)
+    createMotionGroup(host, { layout: true })
+    place(b!, 10, 50)
+    host.dataset.pressed = ''
+    await vi.waitFor(() => expect(running(b!)).toHaveLength(1))
+    const [first] = running(b!)
+    place(b!, 110, 0)
+    host.dataset.state = 'open'
+    await vi.waitFor(() => expect(running(b!)[0]).not.toBe(first))
+  })
+  it('reads nothing while sizes keep changing, and once when they have stopped', async () => {
+    const host = list('a', 'b')
+    const [a, b] = Array.from(host.children) as HTMLElement[]
+    place(b!, 0, 50)
+    const group = createMotionGroup(host, { layout: true })
+    resize([host, 300], [a!, 100], [b!, 100])
+    let reads = 0
+    boxes.set(b!, () => (reads++, { left: 0, top: 50 + reads, width: 100, height: 40 }))
+    resize([a!, 100])
+    const afterFirst = reads
+    for (let step = 0; step < 5; step++) resize([a!, 100])
+    expect(reads).toBe(afterFirst)
+    await new Promise((resolve) => setTimeout(resolve, 220))
+    expect(reads).toBeGreaterThan(afterFirst)
+    expect(animations).toHaveLength(0)
+    group.destroy()
+  })
+  it("stops watching sizes while the container's own size is animated", async () => {
+    const host = list('a', 'b')
+    host.style.cssText = 'width: 200px; height: 100px'
+    const group = createMotionGroup(host, { layout: true })
+    const before = { ...watching }
+    host.firstElementChild!.remove()
+    host.style.height = '50px'
+    group.flush()
+    expect(running(host)).toHaveLength(1)
+    expect(watching.disconnected).toBe(before.disconnected + 1)
+    const observed = watching.observed
+    await settle()
+    // Watching again, container and child.
+    expect(watching.observed).toBe(observed + 2)
+    group.destroy()
+  })
+  it('works out where a child is from how far the container has got', () => {
+    const host = list('a', 'b')
+    const [, b] = Array.from(host.children) as HTMLElement[]
+    host.style.cssText = 'width: 200px; height: 100px'
+    // b is end-aligned: where it sits depends on how wide the container is drawn.
+    boxes.set(b!, () => ({
+      left: parseFloat(host.style.width) - 100,
+      top: 0,
+      width: 100,
+      height: 40,
+    }))
+    const group = createMotionGroup(host, { layout: true })
+    host.firstElementChild!.remove()
+    host.style.width = '100px'
+    group.flush()
+    const size = running(host)[0]!
+    size.currentTime = Number(size.options.duration) / 2
+    const width = parseFloat(host.style.width)
+    expect(width).toBeLessThan(200)
+    expect(width).toBeGreaterThan(100)
+    // Mid-way, something else moves b down. It starts from where it is drawn now, not from either end.
+    boxes.set(b!, () => ({ left: 0, top: 60, width: 100, height: 40 }))
+    natural.get(host)!.width = '100px'
+    group.flush()
+    const [x, y] = String(running(b!)[0]!.keyframes[0]!.translate).split(' ').map(parseFloat)
+    expect(x).toBeCloseTo(width - 100, 0)
+    expect(y).toBe(-60)
   })
 })
 

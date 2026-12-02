@@ -23,6 +23,7 @@ Values are computed by a spring integrator and played through the Web Animations
 - **A handed-over pose is not drawn twice.** An animation that takes over a moving element from an event handler or a commit starts one frame in, because its first keyframe is the pose already on screen.
 - **Nothing is left behind.** When an enter or a move settles, its animation is cancelled and the element is back on its own styles. Only an exit holds its last frame, until the element is removed.
 - **The pipeline is synchronous.** A change is handled in the same task it is noticed in, before the next paint.
+- **No script runs per frame.** Every animation is simulated once and handed to the browser with its timing. While one of the group's own animations changes sizes on every frame, the container springing to its new size or a `collapse` playing, the group stops watching sizes: those frames are its own doing, and the children's keyframes were made against them. Sizes are read once when it ends. An interruption reads the position and velocity at the animation's current time and simulates again from there.
 
 ## Using it without React
 
@@ -48,7 +49,7 @@ What caused a move decides whether it animates:
 | The container is resized from outside: it alone changes size, or its width changes                                       | spring once, then follow directly while it keeps changing (a dragged splitter, a sliding drawer, the window) |
 | A child resizes on its own (streaming text, a section opening inside a card, a `collapse` transition)                    | follow directly                                                                                              |
 
-Springing after a size that changes every frame only makes the neighbours lag behind it and overlap.
+Springing after a size that changes every frame only makes the neighbours lag behind it and overlap. Following directly is the browser's own layout, so nothing is measured while a size keeps changing either: the first change is answered, the ones that come right after only mark the boxes stale, and they are read once when no change has come for 150ms.
 
 A removed child is put back into the host as the same node, inert and, with `layout`, absolutely positioned at the box it had, at the exact size it had. When its exit settles it is removed again and its inline styles and `inert` state are restored, so the node can be inserted again later. If it is inserted again while it is still leaving, it stays and plays back in from where it is.
 
