@@ -78,6 +78,8 @@ function usePresenceAnimation<T extends Element = HTMLElement>(
       from: from.position,
       to: [present ? 1 : 0],
       velocity: from.velocity,
+      // Reversing mid-flight: the current pose is already on screen, so do not show it for a second frame.
+      advance: !!previous,
       frame: ([t = 0]) => style(t),
     })
     runRef.current = animation

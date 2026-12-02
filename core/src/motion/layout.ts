@@ -4,7 +4,12 @@
  *
  * Boxes are read from offsetLeft/Top/Width/Height. Those are layout values: transforms (ours, or a scaling
  * ancestor such as an opening dialog) and scrolling do not change them, so a running animation never disturbs
- * a measurement and nothing has to be reset to measure.
+ * a measurement and nothing has to be reset to measure. The exception is a sticky element, whose offset follows
+ * the scroll position while it is stuck; the group does not animate those.
+ *
+ * The keyframes are added to the element's own `translate` and `scale` (composite: add). They describe only
+ * the difference from the new box and end at none, so a child that is already shifted or scaled by its own
+ * styles, as Tailwind's translate and scale utilities do, keeps that while it moves.
  *
  * The spring runs on the box itself (left, top, width, height in px). If the layout changes again mid-flight,
  * the current box and its velocity become the start of the next animation.
@@ -79,14 +84,15 @@ function transformOrigin(element: HTMLElement): [number, number] {
 
 /**
  * Springs the element from the box it is drawn at (`from`, with `velocity`) to its new layout box `to`.
- * Returns undefined when the two are indistinguishable and nothing is moving.
+ * Returns undefined when the two are indistinguishable and nothing is moving. `advance` as in animateSpring.
  */
 export function animateBox(
   element: HTMLElement,
   from: { position: readonly number[]; velocity: readonly number[] },
   to: Box,
   mode: LayoutMode,
-  spring: SpringConfig
+  spring: SpringConfig,
+  advance = false
 ): SpringAnimation | undefined {
   const target = toValues(to)
   const still = from.velocity.every((v) => Math.abs(v) < LAYOUT_REST.speed)
@@ -113,6 +119,8 @@ export function animateBox(
     to: target,
     velocity: resize ? [vx, vy, vw, vh] : [vx, vy, 0, 0],
     rest: LAYOUT_REST,
+    composite: 'add',
+    advance,
     frame: ([left = 0, top = 0, width = 0, height = 0]) => {
       if (!resize) return { translate: `${round(left - to.left)}px ${round(top - to.top)}px` }
       const scaleX = width / to.width
@@ -128,30 +136,34 @@ export function animateBox(
 }
 
 /**
- * Takes a leaving element out of the flow and pins it at `box`, the layout box it last had, so its neighbours
- * can move into its place while it plays its exit. Returns false when the element is already out of flow.
+ * Taking a leaving element out of the flow, so its neighbours can move into its place while it plays its exit,
+ * is split into a write and a later correction. Several elements can then leave together with one layout pass
+ * between the two steps instead of one per element.
  *
- * The nearest positioned ancestor is its reference box, as for any absolutely positioned element. Wherever
- * that turns out to be, the element is measured after pinning and shifted until it sits on `box`.
+ * takeOutOfFlow fixes the element's size and makes it absolutely positioned. `size` is its computed width and
+ * height, read while it was still in the flow: those are the exact used values, where offsetWidth rounds to
+ * whole pixels and a box one fraction too narrow wraps its text.
  */
-export function popLayout(element: HTMLElement, box: Box, container: Element | null): boolean {
-  const position = getComputedStyle(element).position
-  if (position === 'absolute' || position === 'fixed') return false
-  const style = element.style
-  const set = (property: string, value: string) => style.setProperty(property, value)
+export function takeOutOfFlow(element: HTMLElement, size: { width: string; height: string }): void {
+  const set = (property: string, value: string) => element.style.setProperty(property, value)
   set('position', 'absolute')
   set('left', '0')
   set('top', '0')
   set('right', 'auto')
   set('bottom', 'auto')
-  set('width', `${box.width}px`)
-  set('height', `${box.height}px`)
+  set('width', size.width)
+  set('height', size.height)
   set('margin', '0')
-  set('box-sizing', 'border-box')
   // In a grid, an absolutely positioned child is placed inside its grid area unless the area is auto.
   set('grid-area', 'auto')
-  const landed = measureBox(element, container)
-  set('left', `${box.left - landed.left}px`)
-  set('top', `${box.top - landed.top}px`)
-  return true
+}
+
+/**
+ * Shifts an element that was taken out of the flow onto `box`, the layout box it last had. `landed` is where
+ * it was measured after takeOutOfFlow. The nearest positioned ancestor is its reference box, as for any
+ * absolutely positioned element; measuring where it landed makes this right wherever that turns out to be.
+ */
+export function pinAt(element: HTMLElement, box: Box, landed: Box): void {
+  element.style.setProperty('left', `${box.left - landed.left}px`)
+  element.style.setProperty('top', `${box.top - landed.top}px`)
 }

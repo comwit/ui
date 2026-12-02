@@ -13,14 +13,23 @@
  * - Appear: a child added after the group started plays the `in` transition.
  * - Leave: a child removed from the host is put back where it was, made inert, and removed for good when the
  *   `out` transition has played. It is the same node, not a clone, so its images, form values and canvases are
- *   intact. The framework has already unmounted it: it no longer responds to anything.
- * - Move: after every change each remaining child is measured, and one whose layout box changed springs from
- *   where it was drawn to its new place. With `layout`, a leaving child is taken out of the flow at once, so
- *   the others move while it exits.
+ *   intact. Its inline styles and inert state are restored when it finally goes, so the node can be used again.
+ *   A framework has already unmounted it: it no longer responds to anything.
+ * - Return: a leaving child that is inserted again stops leaving and plays back in from where it is.
+ * - Move: after a change each remaining child is measured, and one whose layout box changed springs from where
+ *   it was drawn to its new place. With `layout`, a leaving child is taken out of the flow at once, so the
+ *   others move while it exits.
  *
  * Changes are noticed by a MutationObserver on the host's child list and on the container's class and style,
  * by a ResizeObserver on the container and the children, and by explicit flush() calls. All of them run before
- * the next paint, and flush() is idempotent, so it does not matter how many of them report one change.
+ * the next paint, and handling a change twice does nothing the second time.
+ *
+ * What moves the children decides whether they animate. A change to the child list, to the container's class
+ * or style, or one announced with flush(), animates. So does a container whose inline size (its width) changes:
+ * once, and while it keeps changing (a dragged splitter, a drawer sliding open) the children follow it
+ * directly. A child that resizes on its own (streaming text, a section opening inside a card, a `collapse`
+ * transition) moves its neighbours directly as well, even though the container grows with it: springing after
+ * a size that changes every frame only makes them lag behind it and overlap.
  *
  * Children of a host that is itself removed do not play exits: the observer sees nothing, as it should.
  */
@@ -30,8 +39,9 @@ import {
   animateBox,
   currentBox,
   measureBox,
-  popLayout,
+  pinAt,
   sameBox,
+  takeOutOfFlow,
   type Box,
   type LayoutMode,
 } from './layout'
@@ -57,8 +67,9 @@ export interface MotionGroupOptions {
   /** Called after a removed child has finished its exit and left the DOM. */
   onExitComplete?: (element: HTMLElement) => void
   /**
-   * The box that lays the children out. Defaults to the host; pass the host's parent when the host is a
-   * `display: contents` wrapper. Layout is measured relative to it and its class and style are watched.
+   * The box that lays the children out. Defaults to the host. Where that is a `display: contents` element,
+   * its nearest ancestor with a box is used. Layout is measured relative to it and its class and style are
+   * watched.
    */
   container?: Element | null
 }
@@ -83,15 +94,24 @@ interface Item {
   /** The layout box the child was last seen at, and the animation that is taking it there. */
   box?: Box
   flip?: SpringAnimation
+  /** How far the box has moved, without animating, since `flip` started. */
+  drift?: number[]
   /** Out of the flow: its box no longer says anything about the layout. */
   popped?: boolean
+  /** What leaving changed on the element, to put back when it goes or returns. */
+  resting?: { css: string; inert: boolean }
   timer?: ReturnType<typeof setTimeout>
 }
+
+type Resized = 'container' | 'children'
 
 const ENTER: SpringConfig = { duration: 0.3 }
 const EXIT: SpringConfig = { duration: 0.2 }
 const LAYOUT: SpringConfig = { duration: 0.35 }
-/** While the window is being resized, layout follows the viewport directly instead of chasing it with springs. */
+/**
+ * Two size changes this close together are one continuous resize (the window, a splitter, a sliding drawer).
+ * Layout then follows directly instead of chasing every frame with a new spring.
+ */
 const RESIZE_QUIET_MS = 150
 /**
  * A leaving child is removed this long after its exit should have ended even if the animation never reports
@@ -107,16 +127,20 @@ export function createMotionGroup(
   let started = false
   let destroyed = false
   let lastResize = -Infinity
+  /** Inside a ResizeObserver callback the frame is being drawn now: a sampled pose has not been painted yet. */
+  let drawing = false
+  /** The element whose box lays the children out, and its inline size as the ResizeObserver last reported it. */
+  let container: Element | null = null
+  let inlineSize: number | undefined
   /** The host's element children as of the last flush, leaving ones included. */
   let order: HTMLElement[] = []
   const items = new Map<HTMLElement, Item>()
-  const container = () => (options.container === undefined ? host : options.container)
 
   const allowed = () =>
     options.reducedMotion === 'never' ||
     (options.reducedMotion !== 'always' && !prefersReducedMotion())
   /** Inside display: none (a hidden route, a closed tab panel) nothing is laid out: nothing can be measured or seen. */
-  const rendered = () => (container() ?? host).getClientRects().length > 0
+  const rendered = () => !!container && container.getClientRects().length > 0
   const children = () =>
     Array.from(host.children).filter((node): node is HTMLElement => node instanceof HTMLElement)
 
@@ -128,25 +152,48 @@ export function createMotionGroup(
     to: 0 | 1,
     fallback: SpringConfig
   ) => {
-    const from = item.presence?.animation.sample() ?? { position: [1 - to], velocity: [0] }
-    item.presence?.animation.cancel()
+    const running = item.presence?.animation
+    const from = running?.sample() ?? { position: [1 - to], velocity: [0] }
+    running?.cancel()
     const animation = animateSpring(element, {
       spring: config.spring ?? fallback,
       from: from.position,
       to: [to],
       velocity: from.velocity,
+      advance: !!running && !drawing,
       frame: ([t = 0]) => config.style(t),
     })
     item.presence = { animation, config }
     return animation
   }
 
-  const forget = (element: HTMLElement) => {
+  /** Plays to fully present, then hands the element back to its own styles. */
+  const playIn = (element: HTMLElement, item: Item, config: TransitionConfig) => {
+    const animation = play(element, item, config, 1, ENTER)
+    void animation.finished.then((settled) => {
+      if (!settled || item.presence?.animation !== animation) return
+      animation.cancel()
+      item.presence = undefined
+    })
+  }
+
+  const restore = (element: HTMLElement, item: Item) => {
+    if (!item.resting) return
+    element.style.cssText = item.resting.css
+    element.inert = item.resting.inert
+    item.resting = undefined
+    item.popped = false
+  }
+
+  /** Stops tracking the element. `remove` also takes a leaving child out of the DOM, as it was before it left. */
+  const forget = (element: HTMLElement, remove = false) => {
     const item = items.get(element)
     if (!item) return
+    if (remove && element.parentNode === host) host.removeChild(element)
     item.presence?.animation.cancel()
     item.flip?.cancel()
     clearTimeout(item.timer)
+    restore(element, item)
     resizeObserver?.unobserve(element)
     items.delete(element)
   }
@@ -155,106 +202,209 @@ export function createMotionGroup(
     const item: Item = { exiting: false }
     items.set(element, item)
     resizeObserver?.observe(element)
-    if (!animate || !options.in || !allowed()) return
-    const animation = play(element, item, resolveTransition(options.in, element), 1, ENTER)
-    // Fully present: hand the element back to its own styles.
-    void animation.finished.then((settled) => {
-      if (!settled || item.presence?.animation !== animation) return
-      animation.cancel()
-      item.presence = undefined
-    })
+    if (animate && options.in && allowed())
+      playIn(element, item, resolveTransition(options.in, element))
   }
 
-  /** Puts a removed child back before `anchor` and plays its exit. Returns false when there is nothing to play. */
-  const leave = (element: HTMLElement, item: Item, anchor: HTMLElement | null) => {
-    if (!options.out || !allowed() || !canAnimate(element)) return false
-    host.insertBefore(element, anchor)
-    item.exiting = true
-    element.inert = true
-    // Leaving mid-entrance plays that entrance backwards; otherwise the exit starts fresh, measured in the flow.
-    const config = item.presence?.config ?? resolveTransition(options.out, element)
-    const animation = play(element, item, config, 0, EXIT)
-    if (options.layout && item.box) item.popped = popLayout(element, item.box, container())
-    const finish = () => {
-      if (items.get(element) !== item || item.presence?.animation !== animation) return
-      if (element.parentNode === host) host.removeChild(element)
-      forget(element)
-      options.onExitComplete?.(element)
-      flush()
+  /** A leaving child was inserted again: it stays, and plays back in from wherever its exit got to. */
+  const revive = (element: HTMLElement, item: Item) => {
+    item.exiting = false
+    clearTimeout(item.timer)
+    restore(element, item)
+    if (item.presence) playIn(element, item, item.presence.config)
+  }
+
+  /**
+   * Puts removed children back, each before its `anchor`, and plays their exits. Writes and reads are grouped
+   * across all of them, so clearing a whole list costs two layout passes, not two per child.
+   */
+  const leave = (leaving: [HTMLElement, Item, HTMLElement | null][]) => {
+    const out = options.out
+    if (!out || !leaving.length) return
+    for (const [element, item, anchor] of leaving) {
+      item.resting = { css: element.style.cssText, inert: element.inert }
+      item.exiting = true
+      host.insertBefore(element, anchor)
+      element.inert = true
     }
-    void animation.finished.then((settled) => settled && finish())
-    item.timer = setTimeout(finish, animation.duration + EXIT_SLACK_MS)
-    return true
+    // Read while they are back in the flow: what the transition needs, and the exact size to hold.
+    const plans = leaving.map(([element, item]) => {
+      const computed = getComputedStyle(element)
+      // No box of its own: there is nothing to draw an exit with.
+      if (computed.display === 'contents' || computed.display === 'none') return null
+      // Leaving mid-entrance plays that entrance backwards; otherwise the exit starts fresh.
+      const config = item.presence?.config ?? resolveTransition(out, element)
+      const inFlow = computed.position !== 'absolute' && computed.position !== 'fixed'
+      const size =
+        options.layout && item.box && inFlow
+          ? { width: computed.width, height: computed.height }
+          : null
+      return { config, size }
+    })
+    leaving.forEach(([element, item], index) => {
+      const plan = plans[index]
+      if (!plan) return forget(element, true)
+      const animation = play(element, item, plan.config, 0, EXIT)
+      if (plan.size) {
+        takeOutOfFlow(element, plan.size)
+        item.popped = true
+      }
+      const finish = () => {
+        if (items.get(element) !== item || item.presence?.animation !== animation) return
+        forget(element, true)
+        options.onExitComplete?.(element)
+        flush()
+      }
+      void animation.finished.then((settled) => settled && finish())
+      item.timer = setTimeout(finish, animation.duration + EXIT_SLACK_MS)
+    })
+    const popped = leaving.filter(([element, item]) => item.popped && items.get(element) === item)
+    const landed = popped.map(([element]) => measureBox(element, container))
+    popped.forEach(([element, item], index) => pinAt(element, item.box!, landed[index]!))
   }
 
-  const sync = (visible: boolean) => {
+  /** Measures the children and, with `animate`, springs the ones that moved; without, they follow directly. */
+  const sync = (visible: boolean, animate: boolean) => {
     const mode = options.layout
     if (!mode) return
     if (!visible) {
       // Boxes measured before hiding are stale by the time the tree shows again: start over then.
       for (const item of items.values()) {
         item.flip?.cancel()
-        item.flip = item.box = undefined
+        item.flip = item.box = item.drift = undefined
       }
       return
     }
-    const animate = allowed() && performance.now() - lastResize > RESIZE_QUIET_MS
     // Read every box first, then start animations, so measuring never interleaves with style writes.
-    const changes: [HTMLElement, Item, Box, ReturnType<typeof currentBox>][] = []
+    const changes: [HTMLElement, Item, Box, boolean][] = []
     for (const [element, item] of items) {
       if (item.popped) continue
-      const next = measureBox(element, container())
+      const next = measureBox(element, container)
       if (!item.box) item.box = next
-      else if (!sameBox(item.box, next))
-        changes.push([element, item, next, currentBox(item.box, item.flip)])
+      else if (!sameBox(item.box, next)) {
+        const { position, display } = getComputedStyle(element)
+        // A stuck sticky box reports where scrolling put it, and transforms do nothing on an inline box.
+        const movable = position !== 'sticky' && position !== 'fixed' && display !== 'inline'
+        changes.push([element, item, next, animate && movable])
+      }
     }
-    for (const [element, item, next, from] of changes) {
-      item.flip?.cancel()
+    for (const [element, item, next, animated] of changes) {
+      const previous = item.box!
+      const running = item.flip
       item.box = next
-      const flip = animate
-        ? animateBox(element, from, next, mode, options.spring ?? LAYOUT)
-        : undefined
+      if (!animated) {
+        // Followed directly. A running animation is a difference from the box, so it carries on from the
+        // new one; remember the step for the next time its position is sampled.
+        if (running) {
+          const step = [
+            next.left - previous.left,
+            next.top - previous.top,
+            next.width - previous.width,
+            next.height - previous.height,
+          ]
+          item.drift = step.map((value, index) => value + (item.drift?.[index] ?? 0))
+        }
+        continue
+      }
+      const from = currentBox(previous, running)
+      if (running && item.drift)
+        from.position = from.position.map((value, index) => value + item.drift![index]!)
+      running?.cancel()
+      item.drift = undefined
+      const flip = animateBox(
+        element,
+        from,
+        next,
+        mode,
+        options.spring ?? LAYOUT,
+        !!running && !drawing
+      )
       item.flip = flip
       void flip?.finished.then((settled) => {
         if (!settled || item.flip !== flip) return
         flip.cancel()
-        item.flip = undefined
+        item.flip = item.drift = undefined
       })
     }
   }
 
-  function flush() {
+  const run = (records: MutationRecord[], resized?: Resized) => {
     if (destroyed) return
+    // Our own insertions are discarded at the end of every run, so a leaving child among the added nodes
+    // was inserted by someone else: it is wanted again.
+    for (const record of records)
+      for (const node of record.addedNodes) {
+        const item = items.get(node as HTMLElement)
+        if (item?.exiting && node.parentNode === host) revive(node as HTMLElement, item)
+      }
+
     const visible = rendered()
     const current = children()
     const present = new Set(current)
+    const leaving: [HTMLElement, Item, HTMLElement | null][] = []
+    const leaves = !!options.out && visible && allowed()
     order.forEach((element, index) => {
       const item = items.get(element)
       if (!item || present.has(element)) return
       // Removed. Its place is before the next child that is still there.
       const anchor = order.slice(index + 1).find((next) => present.has(next)) ?? null
-      if (item.exiting || !visible || !leave(element, item, anchor)) forget(element)
+      if (leaves && !item.exiting && canAnimate(element)) leaving.push([element, item, anchor])
+      else forget(element)
     })
+    leave(leaving)
     for (const element of current)
       if (!items.has(element)) enter(element, visible && (started || !!options.initial))
     started = true
     order = children()
-    sync(visible)
+
+    // A resize animates only when it is the container's, and only when it is not part of a continuous one.
+    // Everything else that got here was a deliberate change.
+    const now = performance.now()
+    const steady = resized === 'container' && now - lastResize > RESIZE_QUIET_MS
+    if (resized === 'container') lastResize = now
+    sync(visible, allowed() && (!resized || steady))
+    mutationObserver?.takeRecords()
   }
 
-  const resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(flush) : null
+  function flush() {
+    run(mutationObserver?.takeRecords() ?? [])
+  }
+
+  const resizeObserver =
+    typeof ResizeObserver === 'function'
+      ? new ResizeObserver((entries) => {
+          // The container's inline size is set from outside; its block size follows its content. Only the
+          // first says that the container, and not a child, is what changed.
+          const own = entries.find((entry) => entry.target === container)
+          const size = own
+            ? (own.contentBoxSize?.[0]?.inlineSize ?? own.contentRect.width)
+            : inlineSize
+          const widened = inlineSize !== undefined && size !== inlineSize
+          inlineSize = size
+          drawing = true
+          run(mutationObserver?.takeRecords() ?? [], widened ? 'container' : 'children')
+          drawing = false
+        })
+      : null
   const mutationObserver =
-    typeof MutationObserver === 'function' ? new MutationObserver(flush) : null
+    typeof MutationObserver === 'function' ? new MutationObserver((records) => run(records)) : null
   const observe = () => {
     resizeObserver?.disconnect()
     mutationObserver?.disconnect()
-    const box = container()
+    inlineSize = undefined
+    container = options.container === undefined ? host : options.container
+    // A display: contents element has no box. Its children are laid out by the nearest ancestor that has one.
+    while (container && getComputedStyle(container).display === 'contents')
+      container = container.parentElement
     const attributes = { attributes: true, attributeFilter: ['class', 'style'] }
     // A class or style change on the container (flex direction, grid columns) re-lays-out its children
     // without any of them, or the container, necessarily changing size.
-    mutationObserver?.observe(host, { childList: true, ...(box === host ? attributes : null) })
-    if (box && box !== host) mutationObserver?.observe(box, attributes)
-    if (box) resizeObserver?.observe(box)
+    mutationObserver?.observe(host, {
+      childList: true,
+      ...(container === host ? attributes : null),
+    })
+    if (container && container !== host) mutationObserver?.observe(container, attributes)
+    if (container) resizeObserver?.observe(container)
     for (const element of items.keys()) resizeObserver?.observe(element)
   }
   const onResize = () => {
@@ -273,23 +423,20 @@ export function createMotionGroup(
 
     record() {
       if (destroyed || !options.layout || !rendered()) return
-      for (const [element, item] of items) {
-        if (item.popped) continue
-        const next = measureBox(element, container())
-        // Mid-flight, the animation is drawn against the old box: hand over to a regular sync.
-        if (item.box && !sameBox(item.box, next) && item.flip) return sync(true)
-        item.box = next
-      }
+      const measured: [Item, Box][] = []
+      for (const [element, item] of items)
+        if (!item.popped) measured.push([item, measureBox(element, container)])
+      // Mid-flight, an animation is drawn against the old box: hand everything over to a regular sync.
+      if (measured.some(([item, next]) => item.flip && item.box && !sameBox(item.box, next)))
+        return void sync(true, allowed())
+      for (const [item, next] of measured) item.box = next
     },
 
     flush,
 
     destroy() {
       destroyed = true
-      for (const [element, item] of [...items]) {
-        if (item.exiting && element.parentNode === host) host.removeChild(element)
-        forget(element)
-      }
+      for (const [element, item] of [...items]) forget(element, item.exiting)
       order = []
       resizeObserver?.disconnect()
       mutationObserver?.disconnect()

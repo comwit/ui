@@ -6,6 +6,7 @@
  */
 
 import {
+  FRAME_MS,
   sampleSpring,
   simulateSpring,
   type SpringConfig,
@@ -23,6 +24,15 @@ export interface SpringAnimationOptions {
   frame: (values: readonly number[]) => Keyframe
   /** Defaults to 'both': the first frame applies before playback starts and the last one stays until cancel(). */
   fill?: FillMode
+  /** 'add' draws the keyframes on top of the element's own value of each property instead of replacing it. */
+  composite?: CompositeOperation
+  /**
+   * Start one frame in. Pass true when `from` is a pose that has already been painted, as when taking over a
+   * running animation from an event handler or a commit: the first keyframe would otherwise show that pose a
+   * second time and the motion would stall for a frame. Leave it off inside a ResizeObserver or
+   * requestAnimationFrame callback, where the pose has not been painted yet.
+   */
+  advance?: boolean
   rest?: SpringRest
 }
 
@@ -59,7 +69,7 @@ function settled(to: readonly number[]): SpringAnimation {
 }
 
 export function animateSpring(element: Element, options: SpringAnimationOptions): SpringAnimation {
-  const { spring, from, to, velocity, frame, fill = 'both', rest } = options
+  const { spring, from, to, velocity, frame, fill = 'both', composite, advance, rest } = options
   if (!canAnimate(element)) return settled(to)
 
   const track: SpringTrack = simulateSpring(spring, from, to, velocity, rest)
@@ -72,7 +82,9 @@ export function animateSpring(element: Element, options: SpringAnimationOptions)
     duration: track.duration,
     easing: 'linear',
     fill,
+    ...(composite ? { composite } : null),
   })
+  if (advance) animation.currentTime = Math.min(FRAME_MS, track.duration)
   let cancelled = false
   return {
     to,

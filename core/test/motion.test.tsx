@@ -48,6 +48,15 @@ class FakeAnimation {
 
 let animations: FakeAnimation[]
 let reduced: boolean
+let resizeObservers: ResizeObserverCallback[]
+/** Reports resized elements, each with its new width, to every group, as the browser's ResizeObserver would. */
+const resize = (...targets: [Element, number][]) => {
+  const entries = targets.map(([target, width]) => ({
+    target,
+    contentRect: { width },
+  })) as unknown as ResizeObserverEntry[]
+  for (const callback of resizeObservers) callback(entries, {} as ResizeObserver)
+}
 const boxes = new WeakMap<Element, Box | (() => Box)>()
 const hidden = new WeakSet<Element>()
 
@@ -75,7 +84,19 @@ const item = (id: string) => Object.assign(document.createElement('div'), { id }
 beforeEach(() => {
   animations = []
   reduced = false
+  resizeObservers = []
   vi.stubGlobal('matchMedia', () => ({ matches: reduced }))
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(callback: ResizeObserverCallback) {
+        resizeObservers.push(callback)
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  )
   Object.defineProperty(Element.prototype, 'animate', {
     configurable: true,
     value(this: Element, keyframes: Keyframe[], options: KeyframeAnimationOptions) {
@@ -187,6 +208,13 @@ describe('animateSpring', () => {
     await expect(stopped.finished).resolves.toBe(false)
     expect(animations[1]!.effect).toBeNull()
   })
+  it('starts one frame in when it takes over a pose that is already on screen', () => {
+    const options = { spring: { duration: 0.3 }, from: [0], to: [1], frame: () => ({}) }
+    animateSpring(item('a'), options)
+    animateSpring(item('b'), { ...options, advance: true })
+    expect(animations[0]!.currentTime).toBe(0)
+    expect(animations[1]!.currentTime).toBeCloseTo(FRAME_MS)
+  })
   it('settles at once where the browser cannot animate', async () => {
     const element = item('a')
     Object.defineProperty(element, 'animate', { value: undefined })
@@ -256,6 +284,10 @@ describe('layout animation', () => {
     expect(keyframes[0]!.scale).toBeUndefined()
     expect(keyframes[0]!.transform).toBeUndefined()
   })
+  it("adds to the element's own translate and scale instead of replacing them", () => {
+    animateBox(item('a'), at(old), { ...old, left: 120 }, true, { duration: 0.3 })
+    expect(animations[0]!.options.composite).toBe('add')
+  })
   it('does nothing when the box did not move', () => {
     expect(animateBox(item('a'), at(old), old, true, { duration: 0.3 })).toBeUndefined()
     expect(animations).toHaveLength(0)
@@ -275,7 +307,8 @@ describe('layout animation', () => {
     const mid = first.sample()
     expect(mid.position[0]).toBeGreaterThan(0)
     expect(mid.position[0]).toBeLessThan(200)
-    animateBox(element, mid, { ...old, left: 0, top: 80 }, true, { duration: 0.4 })
+    animateBox(element, mid, { ...old, left: 0, top: 80 }, true, { duration: 0.4 }, true)
+    expect(animations[1]!.currentTime).toBeCloseTo(FRAME_MS)
     const { keyframes } = animations[1]!
     const [x, y] = String(keyframes[0]!.translate).split(' ').map(parseFloat)
     expect(x).toBeCloseTo(mid.position[0]!, 2)
@@ -394,10 +427,8 @@ describe('motion group', () => {
     place(b!, 0, 0)
     place(c!, 0, 50)
     group.flush()
-    // The leaving child is pinned at the box it had.
+    // The leaving child is out of the flow.
     expect(a!.style.position).toBe('absolute')
-    expect(a!.style.width).toBe('100px')
-    expect(a!.style.height).toBe('40px')
     // The others start where they were drawn and spring up.
     for (const moved of [b!, c!]) {
       const [flip] = running(moved)
@@ -409,6 +440,125 @@ describe('motion group', () => {
     await settle()
     expect(running(b!)).toHaveLength(0)
     expect(a!.parentNode).toBeNull()
+  })
+  it('holds a leaving child at its exact size and gives its styles back when it goes', async () => {
+    const host = list('a', 'b')
+    const a = host.firstElementChild as HTMLElement
+    a.style.cssText = 'width: 100.09px; height: 27.5px; color: red;'
+    place(a, 0, 0)
+    const group = createMotionGroup(host, { out: fade(), layout: true })
+    a.remove()
+    group.flush()
+    // offsetWidth would have said 100, and the text would wrap.
+    expect(a.style.width).toBe('100.09px')
+    expect(a.style.height).toBe('27.5px')
+    expect(a.style.boxSizing).toBe('')
+    await settle()
+    expect(a.parentNode).toBeNull()
+    expect(a.style.cssText).toBe('width: 100.09px; height: 27.5px; color: red;')
+    expect(a.inert).toBe(false)
+  })
+  it('lets a leaving child return when it is inserted again', async () => {
+    const host = list('a', 'b')
+    const a = host.firstElementChild as HTMLElement
+    place(a, 0, 0)
+    const group = createMotionGroup(host, { out: fade(), layout: true })
+    a.remove()
+    group.flush()
+    expect(a.inert).toBe(true)
+    const [exit] = running(a)
+    exit!.currentTime = 50
+    host.append(a)
+    group.flush()
+    expect(a.inert).toBe(false)
+    expect(a.style.position).toBe('')
+    const back = running(a).find((animation) => 'opacity' in animation.keyframes[0]!)!
+    expect(back.keyframes.at(-1)).toMatchObject({ opacity: 1 })
+    expect(Number(back.keyframes[0]!.opacity)).toBeLessThan(1)
+    await settle()
+    expect(a.parentNode).toBe(host)
+    expect(running(a)).toHaveLength(0)
+  })
+  it('does not animate a sticky child, whose offset follows scrolling', () => {
+    const host = list('a', 'b')
+    const [a, b] = Array.from(host.children) as HTMLElement[]
+    a!.style.position = 'sticky'
+    place(a!, 0, 0)
+    place(b!, 0, 50)
+    const group = createMotionGroup(host, { layout: true })
+    place(a!, 0, 300)
+    place(b!, 0, 80)
+    group.flush()
+    expect(running(a!)).toHaveLength(0)
+    expect(running(b!)).toHaveLength(1)
+  })
+  it('animates under a display: contents container by measuring against the box above it', () => {
+    const outer = document.createElement('section')
+    const wrapper = document.createElement('div')
+    wrapper.style.display = 'contents'
+    const host = document.createElement('div')
+    host.style.display = 'contents'
+    host.append(item('a'))
+    wrapper.append(host)
+    outer.append(wrapper)
+    document.body.append(outer)
+    hidden.add(wrapper)
+    hidden.add(host)
+    const group = createMotionGroup(host, { in: fade(), container: wrapper })
+    const added = item('b')
+    host.append(added)
+    group.flush()
+    expect(running(added)).toHaveLength(1)
+  })
+  it('follows a child that resizes on its own instead of springing after it', () => {
+    const host = list('a', 'b')
+    const [a, b] = Array.from(host.children) as HTMLElement[]
+    place(a!, 0, 0)
+    place(b!, 0, 50)
+    createMotionGroup(host, { layout: true })
+    resize([host, 300], [a!, 100], [b!, 100])
+    // a grows by itself: b is pushed down and the container grows taller, but no wider.
+    place(a!, 0, 0, 100, 60)
+    place(b!, 0, 70)
+    resize([a!, 100], [host, 300])
+    expect(animations).toHaveLength(0)
+    // The new place was taken as it is: nothing is left to animate later.
+    resize([host, 320])
+    expect(animations).toHaveLength(0)
+  })
+  it('keeps a running move when a child then resizes, and continues it from the shifted box', () => {
+    const host = list('a', 'b')
+    const [a, b] = Array.from(host.children) as HTMLElement[]
+    place(a!, 0, 0)
+    place(b!, 0, 50)
+    const group = createMotionGroup(host, { layout: true })
+    place(b!, 200, 50)
+    group.flush()
+    const [flip] = running(b!)
+    // A frame later the browser reports that a is one pixel taller, which pushes b down by one.
+    place(a!, 0, 0, 100, 41)
+    place(b!, 200, 51)
+    resize([a!, 100])
+    expect(running(b!)).toEqual([flip])
+    // The next move starts from where b is drawn: still at the left, one pixel lower.
+    place(b!, 400, 51)
+    group.flush()
+    expect(running(b!)[0]!.keyframes[0]!.translate).toBe('-400px 0px')
+  })
+  it('springs once when the container changes width, then follows while it keeps changing', () => {
+    const host = list('a', 'b')
+    const [, b] = Array.from(host.children) as HTMLElement[]
+    place(b!, 0, 50)
+    createMotionGroup(host, { layout: true })
+    resize([host, 300])
+    place(b!, 200, 0)
+    resize([host, 500])
+    const [first] = running(b!)
+    expect(first!.keyframes[0]!.translate).toBe('-200px 50px')
+    // The next step of the same resize starts no new spring; the first one settles on the moving box.
+    place(b!, 210, 0)
+    resize([host, 510])
+    expect(running(b!)).toEqual([first])
   })
   it('animates a layout switch on the container, with no child added or removed', async () => {
     const host = list('a', 'b')
