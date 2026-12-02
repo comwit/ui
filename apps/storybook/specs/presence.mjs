@@ -268,6 +268,28 @@ return (
 )`,
       },
       {
+        name: 'Open',
+        description:
+          'Two elements can hold one layout id. The panel starts on the card and hides it; when the panel goes, the card comes back from where the panel was.',
+        renderFn: `const [open, setOpen] = React.useState(false)
+const card = useLayoutId<HTMLButtonElement>('presence-story-open')
+const panel = useLayoutId<HTMLButtonElement>('presence-story-open')
+return (
+  <div className="relative grid h-56 w-80 place-items-end rounded-card border border-border bg-muted p-3">
+    <button ref={card} type="button" aria-label="Open" onClick={() => setOpen(true)} className="size-14 rounded-card bg-primary" />
+    {open && (
+      <button
+        ref={panel}
+        type="button"
+        aria-label="Close"
+        onClick={() => setOpen(false)}
+        className="absolute inset-3 rounded-card bg-primary"
+      />
+    )}
+  </div>
+)`,
+      },
+      {
         name: 'Message',
         description:
           'An inline form error. What has to move, the button below, is not a child of Presence, so the collapse preset opens and closes the message\'s own height and real layout pushes the rest.',

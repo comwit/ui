@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useState } from 'react'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useLayoutId } from '../src/layout-id'
+import { LayoutScope, useLayoutId } from '../src/layout-id'
 import { Presence, useIsPresent } from '../src/presence'
 import {
   animateBox,
@@ -1022,6 +1022,58 @@ describe('shared layout', () => {
     shareLayout(at(item('one'), 0, 30), 'a')()
     shareLayout(at(item('two'), 100, 30), 'b')
     expect(animations).toHaveLength(0)
+  })
+  it('hides the element it took over from, and gives the place back when it goes', async () => {
+    const card = at(item('card'), 0, 200, 100, 60)
+    shareLayout(card, 'hero')
+    const dialog = at(item('dialog'), 300, 40, 200, 120)
+    const release = shareLayout(dialog, 'hero')
+    // The dialog starts on the card, and the card is unseen while the dialog stands in for it.
+    expect(running(dialog)[0]!.keyframes[0]).toMatchObject({
+      translate: '-300px 160px',
+      scale: '0.5 0.5',
+    })
+    const hidden = running(card).find((animation) => animation.keyframes[0]!.opacity === 0)
+    expect(hidden).toBeDefined()
+    await settle(dialog)
+    release()
+    dialog.remove()
+    // The card is seen again and comes back from where the dialog was.
+    expect(running(card).some((animation) => animation.keyframes[0]!.opacity === 0)).toBe(false)
+    const [back] = running(card)
+    expect(back!.keyframes[0]).toMatchObject({ translate: '300px -160px', scale: '2 2' })
+    expect(back!.keyframes.at(-1)).toMatchObject({ translate: '0px 0px', scale: '1 1' })
+  })
+  it('keeps the same id apart in different scopes', () => {
+    function Tabs() {
+      const [active, setActive] = useState('one')
+      const underline = useLayoutId('tabs')
+      return (
+        <nav>
+          {['one', 'two'].map((tab) => (
+            <button key={tab} onClick={() => setActive(tab)}>
+              {tab === active && <span ref={underline} className="line" />}
+            </button>
+          ))}
+        </nav>
+      )
+    }
+    const { container } = render(
+      <>
+        <LayoutScope>
+          <Tabs />
+        </LayoutScope>
+        <LayoutScope>
+          <Tabs />
+        </LayoutScope>
+      </>
+    )
+    const [first, second] = Array.from(container.querySelectorAll('.line'))
+    place(first!, 0, 30)
+    place(second!, 500, 30)
+    // Two lines under one id would be a stack: the second would start on the first and hide it.
+    expect(running(first!)).toHaveLength(0)
+    expect(running(second!)).toHaveLength(0)
   })
   it('moves a React ref from one element to the next', () => {
     function Tabs() {
