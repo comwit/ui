@@ -99,8 +99,10 @@ interface Collapse extends Fade {
  * parent's flex/grid gap is cancelled with a negative margin, so the neighbours close up smoothly and nothing
  * jumps when the element is finally removed. The box is measured when the transition starts.
  *
- * This animates layout properties, so the browser lays out on every frame. Use it for short lists in normal
- * flow; for grids and reordering use `layout`, which moves neighbours with transforms instead.
+ * This animates layout properties, so the browser lays out on every frame. Use it for one block whose
+ * neighbours are not children of the same group, such as an inline error under a field or a banner above a
+ * page: real layout then moves whatever follows. Lists and grids use `layout`, which moves the group's own
+ * children with transforms and springs the container's size.
  */
 export function collapse({ axis = 'y', opacity = 0, spring }: Collapse = {}): Transition {
   return (element) => {

@@ -15,7 +15,8 @@
  * Wrap the children that come and go, the way AnimatePresence does, and describe how they do it with Svelte-style
  * `in` and `out` transitions. A child that appears plays `in`. A child React removes stays on screen until `out`
  * has played. With `layout`, the children that remain spring to their new places: the rest of a grid closing a
- * gap, a reordered list, a flex container switching between row and column.
+ * gap, a reordered list, a flex container switching between row and column. The container's own size springs
+ * along, so what comes after it does not jump either.
  *
  * - Presence renders a `display: contents` wrapper: it has no box, so the parent's grid or flex still lays the
  *   children out. Pass `asChild` to make your own element the host instead (a `ul`, or a container whose
@@ -23,7 +24,11 @@
  * - Children are plain elements or components; each DOM child of the host is one animated item. They need no
  *   refs, no special component and no keys beyond React's own.
  * - A leaving child is the same DOM node, put back after React removed it: its component has unmounted, so it
- *   is inert while it plays out. If the same key returns meanwhile, it is a new element that plays `in`.
+ *   is inert while it plays out.
+ * - If the same key returns while its child is still leaving (an undo, a filter switched back), the exit turns
+ *   around: the new element continues from the leaving one's pose, position and speed, and the leaving one is
+ *   dropped. Presence pairs keys with DOM children by order, which holds as long as each child renders one
+ *   element; where it does not, the returning child simply plays `in`.
  * - Springs are integrated up front and played by the Web Animations API (see ./motion); nothing runs per frame
  *   in JS, and a change that arrives mid-flight continues from the current position and velocity.
  */
@@ -37,7 +42,9 @@ import type { Transition } from './motion/transition'
 import { Slot } from './slot'
 
 interface PresenceProps
-  extends Omit<React.ComponentPropsWithoutRef<'div'>, 'in'>, Omit<MotionGroupOptions, 'container'> {
+  extends
+    Omit<React.ComponentPropsWithoutRef<'div'>, 'in'>,
+    Omit<MotionGroupOptions, 'container' | 'identity'> {
   /** Shorthand for the same transition as both `in` and `out`. */
   transition?: Transition
   /** Use the single child element as the host instead of rendering a `display: contents` wrapper. */
@@ -59,6 +66,17 @@ class BeforeCommit extends React.Component<{ run: () => void }> {
   }
 }
 
+/** The keys of the children Presence animates: its own, or with asChild those of the host element. */
+function childKeys(children: React.ReactNode, asChild: boolean | undefined) {
+  const list =
+    asChild && React.isValidElement<{ children?: React.ReactNode }>(children)
+      ? children.props.children
+      : children
+  return React.Children.toArray(list).flatMap((child) =>
+    React.isValidElement(child) && child.key !== null ? [child.key] : []
+  )
+}
+
 const Presence = React.forwardRef<HTMLElement, PresenceProps>(function Presence(
   {
     in: enter,
@@ -78,11 +96,27 @@ const Presence = React.forwardRef<HTMLElement, PresenceProps>(function Presence(
   const hostRef = React.useRef<HTMLElement | null>(null)
   const ref = useComposedRefs(forwardedRef, hostRef)
   const groupRef = React.useRef<{ host: HTMLElement; group: MotionGroup } | null>(null)
+  // Which key each DOM child was rendered for. React does not say, so it is read off the order: the keys
+  // added by a commit, against the children that commit put into the host.
+  const keys = childKeys(props.children, asChild)
+  const identityRef = React.useRef({
+    keys: [] as string[],
+    keyOf: new WeakMap<Element, string>(),
+    seen: new WeakSet<Element>(),
+  })
 
   // After every commit: React has finished changing the DOM, and nothing has been painted yet.
   useLayoutEffect(() => {
     const host = hostRef.current
     if (!host) return
+    const identity = identityRef.current
+    const added = keys.filter((key) => !identity.keys.includes(key))
+    const fresh = Array.from(host.children).filter((node) => !identity.seen.has(node))
+    // One element per child, so the two lists line up. Otherwise this commit's children stay unidentified.
+    if (added.length === fresh.length)
+      fresh.forEach((node, index) => identity.keyOf.set(node, added[index]!))
+    for (const node of fresh) identity.seen.add(node)
+    identity.keys = keys
     const options: MotionGroupOptions = {
       in: enter === undefined ? transition : enter,
       out: out === undefined ? transition : out,
@@ -91,6 +125,7 @@ const Presence = React.forwardRef<HTMLElement, PresenceProps>(function Presence(
       initial,
       reducedMotion,
       onExitComplete,
+      identity: (element) => identity.keyOf.get(element),
       // A display: contents wrapper has no box; the element that lays the children out is its parent.
       container: asChild ? host : host.parentElement,
     }

@@ -587,6 +587,113 @@ describe('motion group', () => {
     group.flush()
     expect(running(b!)[0]!.keyframes[0]!.translate).toBe('0px 50px')
   })
+  it('turns an exit around when a new element with the same identity appears', async () => {
+    const host = list('a', 'b')
+    const [a, b] = Array.from(host.children) as HTMLElement[]
+    const stack = () => {
+      const flow = Array.from(host.children).filter(
+        (child) => (child as HTMLElement).style.position !== 'absolute'
+      )
+      flow.forEach((child, index) => place(child, 0, index * 50))
+    }
+    stack()
+    const onExitComplete = vi.fn()
+    const group = createMotionGroup(host, {
+      out: fade(),
+      in: fly({ y: 20 }),
+      layout: true,
+      identity: (element) => element.dataset.id,
+      onExitComplete,
+    })
+    a!.dataset.id = 'one'
+    a!.remove()
+    stack()
+    group.flush()
+    running(a!).find((animation) => 'opacity' in animation.keyframes[0]!)!.currentTime = 60
+    running(b!)[0]!.currentTime = 60
+    // The same record comes back as a new element, at the end of the list this time.
+    const again = item('a2')
+    again.dataset.id = 'one'
+    host.append(again)
+    stack()
+    group.flush()
+    // The old element is gone at once, and its exit did not complete.
+    expect(a!.parentNode).toBeNull()
+    expect(a!.inert).toBe(false)
+    expect(onExitComplete).not.toHaveBeenCalled()
+    // The new one continues the fade from where it was, not the `in` transition from nothing.
+    const [back] = running(again).filter((animation) => 'opacity' in animation.keyframes[0]!)
+    expect(Number(back!.keyframes[0]!.opacity)).toBeGreaterThan(0)
+    expect(Number(back!.keyframes[0]!.opacity)).toBeLessThan(1)
+    expect(back!.keyframes[0]!.transform).toBeUndefined()
+    expect(back!.keyframes.at(-1)).toMatchObject({ opacity: 1 })
+    // And it travels from where the old one was drawn, at the top, to its new place below b.
+    const [move] = running(again).filter((animation) => 'translate' in animation.keyframes[0]!)
+    expect(move!.keyframes[0]!.translate).toBe('0px -50px')
+    await settle()
+    expect(running(again)).toHaveLength(0)
+  })
+  it('does not guess when two leaving children share an identity', () => {
+    const host = list('a', 'b', 'c')
+    const [a, b] = Array.from(host.children) as HTMLElement[]
+    const group = createMotionGroup(host, {
+      out: fade(),
+      in: fly({ y: 20 }),
+      identity: (element) => element.dataset.id,
+    })
+    a!.dataset.id = b!.dataset.id = 'same'
+    a!.remove()
+    b!.remove()
+    group.flush()
+    const again = item('d')
+    again.dataset.id = 'same'
+    host.append(again)
+    group.flush()
+    expect(a!.parentNode).toBe(host)
+    expect(b!.parentNode).toBe(host)
+    expect(running(again)[0]!.keyframes[0]).toMatchObject({ opacity: 0 })
+  })
+  it("springs the container's own size when a change alters it", async () => {
+    const host = list('a', 'b')
+    host.style.cssText = 'width: 200px; height: 100px'
+    const group = createMotionGroup(host, { layout: true })
+    // A child is gone and the container, sized by its content, is shorter.
+    host.firstElementChild!.remove()
+    host.style.height = '50px'
+    group.flush()
+    const [size] = running(host)
+    expect(size!.keyframes[0]).toEqual({ height: '100px', offset: 0 })
+    expect(size!.keyframes.at(-1)).toEqual({ height: '50px', offset: 1 })
+    // Settled: the animation is removed and the container is sized by its content again.
+    await settle()
+    expect(running(host)).toHaveLength(0)
+  })
+  it("continues the container's size from where it is when the content changes again", () => {
+    const host = list('a', 'b', 'c')
+    host.style.cssText = 'width: 200px; height: 150px'
+    const group = createMotionGroup(host, { layout: true })
+    host.firstElementChild!.remove()
+    host.style.height = '100px'
+    group.flush()
+    running(host)[0]!.currentTime = 80
+    host.firstElementChild!.remove()
+    host.style.height = '50px'
+    group.flush()
+    const [size] = running(host)
+    const start = parseFloat(String(size!.keyframes[0]!.height))
+    expect(start).toBeLessThan(150)
+    expect(start).toBeGreaterThan(100)
+    expect(size!.keyframes.at(-1)!.height).toBe('50px')
+  })
+  it("leaves the container's size alone when it is resized from outside", () => {
+    const host = list('a')
+    host.style.cssText = 'width: 200px; height: 100px'
+    createMotionGroup(host, { layout: true })
+    resize([host, 200])
+    host.style.width = '300px'
+    resize([host, 300])
+    expect(running(host)).toHaveLength(0)
+  })
   it('removes leaving children and animations when destroyed', () => {
     const host = list('a', 'b')
     const group = createMotionGroup(host, { out: fade() })
@@ -677,6 +784,35 @@ describe('Presence', () => {
     expect(a!.style.top).toBe('0px')
     for (const moved of [b!, c!])
       expect(running(moved).map((flip) => flip.keyframes[0]!.translate)).toEqual(['0px 50px'])
+  })
+  it('turns the exit around when the same key returns before it has finished', async () => {
+    function Undo() {
+      const [shown, setShown] = useState(true)
+      return (
+        <section>
+          <button onClick={() => setShown((value) => !value)}>toggle</button>
+          <Presence in={fly({ y: 20 })} out={fade()}>
+            <p key="first" id="first" />
+            {shown && <p key="note" className="note" />}
+          </Presence>
+        </section>
+      )
+    }
+    const { container } = render(<Undo />)
+    const old = container.querySelector('.note')!
+    click(container, 'toggle')
+    running(old)[0]!.currentTime = 60
+    click(container, 'toggle')
+    // One element for the key, and it is the new one.
+    const notes = container.querySelectorAll('.note')
+    expect(notes).toHaveLength(1)
+    expect(notes[0]).not.toBe(old)
+    const [back] = running(notes[0]!)
+    expect(Number(back!.keyframes[0]!.opacity)).toBeGreaterThan(0)
+    expect(Number(back!.keyframes[0]!.opacity)).toBeLessThan(1)
+    expect(back!.keyframes[0]!.transform).toBeUndefined()
+    await settle()
+    expect(container.querySelectorAll('.note')).toHaveLength(1)
   })
   it('removes leaving children when it unmounts', () => {
     const { container, unmount } = render(<List />)

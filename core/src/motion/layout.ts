@@ -32,7 +32,7 @@ export interface Box {
 export type LayoutMode = boolean | 'size'
 
 /** Rest thresholds in px. */
-const LAYOUT_REST: SpringRest = { delta: 0.25, speed: 2.5 }
+export const LAYOUT_REST: SpringRest = { delta: 0.25, speed: 2.5 }
 /** Differences below this are subpixel rounding, not movement. */
 const EPSILON = 0.5
 

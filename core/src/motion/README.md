@@ -10,11 +10,11 @@ Values are computed by a spring integrator and played through the Web Animations
 | `animate.ts`    | `animateSpring(element, …)` bakes the frames into keyframes and plays them. `sample()` reads the live values, so the next animation continues from them. |
 | `transition.ts` | Enter/exit transitions as `style(t)`, with the `fade`, `fly`, `scale`, `blur` and `collapse` presets.                                                    |
 | `layout.ts`     | Measures layout boxes and springs an element from its old box to its new one (FLIP).                                                                     |
-| `group.ts`      | `createMotionGroup(host, …)` drives one host's children: appear, leave and move.                                                                         |
+| `group.ts`      | `createMotionGroup(host, …)` drives one host's children: appear, leave, return and move, and the container's own size.                                   |
 
 ## Rules the engine follows
 
-- **Interruptions continue.** When a target changes mid-flight, the current position and velocity are sampled from the running animation and the spring is simulated again from there. Nothing jumps and nothing stops dead. A child removed while it is still entering plays its entrance backwards.
+- **Interruptions continue.** When a target changes mid-flight, the current position and velocity are sampled from the running animation and the spring is simulated again from there. Nothing jumps and nothing stops dead. A child removed while it is still entering plays its entrance backwards, and a child that returns while it is still leaving plays its exit backwards. The look stays that of the transition already running; the spring is that of the new direction.
 - **Springs run on real values.** A transition springs its presence `t` (0 = absent, 1 = present). Layout springs the box itself, `left`, `top`, `width` and `height` in px, and converts each frame to `translate` and `scale`. Rest thresholds follow the unit: 0.002 for progress, 0.25px for boxes.
 - **Layout and transitions use different properties.** Layout writes `translate` and `scale`; transitions write `transform`, `opacity` and `filter`. Both can run on one element, and neither touches the other.
 - **Layout adds, it does not replace.** Its keyframes are the difference from the new box and end at none, composited onto the element's own `translate` and `scale`. A child shifted or scaled by its own styles, as Tailwind's `translate-*` and `scale-*` utilities do, keeps that while it moves.
@@ -51,6 +51,20 @@ Springing after a size that changes every frame only makes the neighbours lag be
 
 A removed child is put back into the host as the same node, inert and, with `layout`, absolutely positioned at the box it had, at the exact size it had. When its exit settles it is removed again and its inline styles and `inert` state are restored, so the node can be inserted again later. If it is inserted again while it is still leaving, it stays and plays back in from where it is.
 
+Frameworks that render a new node for a returning item need `identity`:
+
+```ts
+createMotionGroup(list, {
+  out: fade(),
+  layout: true,
+  identity: (element) => element.dataset.id,
+})
+```
+
+When a child appears whose identity equals that of exactly one leaving child, it takes over from it: the same transition from the same progress and speed, and a move that starts at the box the leaving child was drawn at. The leaving child is removed at once, so on screen its exit simply turns around. With two leaving children of the same identity, nothing is matched. The React binding supplies `identity` from keys.
+
+With `layout`, the container's own computed `width` and `height` are tracked like a child's box. When a change to the children alters them, the container springs from the size it was drawn at to its new one, and the animation is removed when it settles, so the container is never left with a fixed size. Whatever follows the container moves along with it. Only changes the group animates start this; while it plays, resizes are taken to be its own doing.
+
 The container defaults to the host. If that is a `display: contents` element, the nearest ancestor with a box is used instead.
 
 For a single element, use `animateSpring` directly:
@@ -86,4 +100,7 @@ run = animateSpring(element, {
 - A leaving child has been unmounted by the framework. Its own scroll position, iframes and playing media are reset when it is put back.
 - Layout does not animate while the window, or the container, is being resized continuously.
 - Not checked: CSS `zoom`, right-to-left layouts, Firefox.
-- The container's own size is not animated. Use the `collapse` transition for lists in normal flow, where the rows' height closes and everything below follows.
+- Other content in the same container, which is not a child of the host, is not moved: it jumps while the container around it springs. Keep only the host's children in the container.
+- While the container grows, an entering child can extend past its edge for a few frames.
+- `collapse` is for a block whose neighbours are outside the group (an inline error under a field, a banner above a page). It animates the block's own height, so real layout moves everything after it. Lists and grids use `layout`.
+- A returning item's new element starts fresh inside: only its pose, position and speed carry over, not its component state.

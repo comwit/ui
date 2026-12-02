@@ -15,10 +15,12 @@
  *   `out` transition has played. It is the same node, not a clone, so its images, form values and canvases are
  *   intact. Its inline styles and inert state are restored when it finally goes, so the node can be used again.
  *   A framework has already unmounted it: it no longer responds to anything.
- * - Return: a leaving child that is inserted again stops leaving and plays back in from where it is.
+ * - Return: a leaving child that is inserted again stops leaving and plays back in from where it is. With
+ *   `identity`, so does a new element that stands for the same thing as a leaving one: it takes over the old
+ *   element's pose, position and speed, and the old element goes at once.
  * - Move: after a change each remaining child is measured, and one whose layout box changed springs from where
  *   it was drawn to its new place. With `layout`, a leaving child is taken out of the flow at once, so the
- *   others move while it exits.
+ *   others move while it exits, and the container springs to its new size instead of jumping to it.
  *
  * Changes are noticed by a MutationObserver on the host's child list and on the container's class and style,
  * by a ResizeObserver on the container and the children, and by explicit flush() calls. All of them run before
@@ -36,6 +38,7 @@
 
 import { animateSpring, canAnimate, prefersReducedMotion, type SpringAnimation } from './animate'
 import {
+  LAYOUT_REST,
   animateBox,
   currentBox,
   measureBox,
@@ -55,7 +58,8 @@ export interface MotionGroupOptions {
   out?: Transition | false | null
   /**
    * Animate children whose layout box changes: siblings closing a gap, a reorder, a flex direction or grid
-   * column change. true moves them, 'size' also scales them from their old size.
+   * column change. true moves them, 'size' also scales them from their old size. The container's own width
+   * and height are animated too when such a change alters them, so what follows the container moves along.
    */
   layout?: LayoutMode
   /** Spring for layout animation. */
@@ -66,6 +70,12 @@ export interface MotionGroupOptions {
   reducedMotion?: 'user' | 'always' | 'never'
   /** Called after a removed child has finished its exit and left the DOM. */
   onExitComplete?: (element: HTMLElement) => void
+  /**
+   * What an element stands for: a record id, a key. When a child appears whose identity equals that of
+   * exactly one leaving child, it continues from that child's pose instead of entering beside it. Return
+   * undefined for elements without one.
+   */
+  identity?: (element: HTMLElement) => unknown
   /**
    * The box that lays the children out. Defaults to the host. Where that is a `display: contents` element,
    * its nearest ancestor with a box is used. Layout is measured relative to it and its class and style are
@@ -89,11 +99,13 @@ export interface MotionGroup {
 
 interface Item {
   exiting: boolean
-  /** Enter/exit playback and the transition it is drawn with. */
-  presence?: { animation: SpringAnimation; config: TransitionConfig }
+  /** Enter/exit playback, the transition it is drawn with, and what that was resolved from. */
+  presence?: { animation: SpringAnimation; config: TransitionConfig; source: Transition }
   /** The layout box the child was last seen at, and the animation that is taking it there. */
   box?: Box
   flip?: SpringAnimation
+  /** Where another element was drawn, and how fast it moved, when this one took over from it. */
+  carried?: Pose
   /** How far the box has moved, without animating, since `flip` started. */
   drift?: number[]
   /** Out of the flow: its box no longer says anything about the layout. */
@@ -104,6 +116,7 @@ interface Item {
 }
 
 type Resized = 'container' | 'children'
+type Pose = { position: number[]; velocity: number[] }
 
 const ENTER: SpringConfig = { duration: 0.3 }
 const EXIT: SpringConfig = { duration: 0.2 }
@@ -132,6 +145,8 @@ export function createMotionGroup(
   /** The element whose box lays the children out, and its inline size as the ResizeObserver last reported it. */
   let container: Element | null = null
   let inlineSize: number | undefined
+  /** The container's own computed width and height, and the animation that is taking them there. */
+  let frame: { size?: number[]; animation?: SpringAnimation } = {}
   /** The host's element children as of the last flush, leaving ones included. */
   let order: HTMLElement[] = []
   const items = new Map<HTMLElement, Item>()
@@ -144,32 +159,53 @@ export function createMotionGroup(
   const children = () =>
     Array.from(host.children).filter((node): node is HTMLElement => node instanceof HTMLElement)
 
-  /** Springs presence toward `to`, continuing from the running transition when there is one. */
+  /** The spring a direction asks for: `in`'s on the way in, `out`'s on the way out. */
+  const springFor = (to: 0 | 1, config: TransitionConfig) => {
+    const own = to === 1 ? options.in : options.out
+    return (
+      (own && typeof own !== 'function' ? own.spring : config.spring) ?? (to === 1 ? ENTER : EXIT)
+    )
+  }
+
+  /**
+   * Springs presence toward `to`. A running transition continues from where it is and keeps its look, so an
+   * exit that turns around does not switch to the `in` transition's styles; only the spring is the
+   * direction's own. Otherwise the transition is `resolved`, or resolved from `source` now, and starts at
+   * `start` or at the far end.
+   */
   const play = (
     element: HTMLElement,
     item: Item,
-    config: TransitionConfig,
+    source: Transition,
     to: 0 | 1,
-    fallback: SpringConfig
+    start?: Pose,
+    resolved?: TransitionConfig
   ) => {
-    const running = item.presence?.animation
-    const from = running?.sample() ?? { position: [1 - to], velocity: [0] }
-    running?.cancel()
+    const running = item.presence
+    const config = running?.config ?? resolved ?? resolveTransition(source, element)
+    const from = running?.animation.sample() ?? start ?? { position: [1 - to], velocity: [0] }
+    running?.animation.cancel()
     const animation = animateSpring(element, {
-      spring: config.spring ?? fallback,
+      spring: springFor(to, config),
       from: from.position,
       to: [to],
       velocity: from.velocity,
-      advance: !!running && !drawing,
+      advance: (!!running || !!start) && !drawing,
       frame: ([t = 0]) => config.style(t),
     })
-    item.presence = { animation, config }
+    item.presence = { animation, config, source: running?.source ?? source }
     return animation
   }
 
   /** Plays to fully present, then hands the element back to its own styles. */
-  const playIn = (element: HTMLElement, item: Item, config: TransitionConfig) => {
-    const animation = play(element, item, config, 1, ENTER)
+  const playIn = (
+    element: HTMLElement,
+    item: Item,
+    source: Transition,
+    start?: Pose,
+    resolved?: TransitionConfig
+  ) => {
+    const animation = play(element, item, source, 1, start, resolved)
     void animation.finished.then((settled) => {
       if (!settled || item.presence?.animation !== animation) return
       animation.cancel()
@@ -202,8 +238,7 @@ export function createMotionGroup(
     const item: Item = { exiting: false }
     items.set(element, item)
     resizeObserver?.observe(element)
-    if (animate && options.in && allowed())
-      playIn(element, item, resolveTransition(options.in, element))
+    if (animate && options.in && allowed()) playIn(element, item, options.in)
   }
 
   /** A leaving child was inserted again: it stays, and plays back in from wherever its exit got to. */
@@ -211,7 +246,46 @@ export function createMotionGroup(
     item.exiting = false
     clearTimeout(item.timer)
     restore(element, item)
-    if (item.presence) playIn(element, item, item.presence.config)
+    if (item.presence) playIn(element, item, item.presence.source)
+  }
+
+  /** The one leaving child that stands for the same thing as `element`, if there is exactly one. */
+  const counterpart = (element: HTMLElement) => {
+    const id = options.identity?.(element)
+    if (id === undefined || id === null) return
+    const same = [...items].filter(
+      ([other, item]) => item.exiting && options.identity!(other) === id
+    )
+    return same.length === 1 ? same[0] : undefined
+  }
+
+  /**
+   * `element` appeared while `old`, which stands for the same thing, was still leaving. It carries on from
+   * where the old one is: the same transition from the same progress and speed, and a move that starts at the
+   * box the old one was drawn at. The old element goes at once; on screen the exit simply turns around.
+   */
+  const takeOver = (element: HTMLElement, [old, from]: [HTMLElement, Item]) => {
+    const item: Item = { exiting: false }
+    items.set(element, item)
+    resizeObserver?.observe(element)
+    if (from.box) {
+      item.box = from.box
+      item.carried = currentBox(from.box, from.flip)
+      if (from.flip && from.drift)
+        item.carried.position = item.carried.position.map((v, i) => v + from.drift![i]!)
+    }
+    const presence = from.presence
+    const start = presence?.animation.sample()
+    forget(old, true)
+    // A transition that measured the old element (collapse) measures this one; the others are as they were.
+    if (presence)
+      playIn(
+        element,
+        item,
+        presence.source,
+        start,
+        typeof presence.source === 'function' ? undefined : presence.config
+      )
   }
 
   /**
@@ -233,7 +307,7 @@ export function createMotionGroup(
       // No box of its own: there is nothing to draw an exit with.
       if (computed.display === 'contents' || computed.display === 'none') return null
       // Leaving mid-entrance plays that entrance backwards; otherwise the exit starts fresh.
-      const config = item.presence?.config ?? resolveTransition(out, element)
+      const config = item.presence ? undefined : resolveTransition(out, element)
       const inFlow = computed.position !== 'absolute' && computed.position !== 'fixed'
       const size =
         options.layout && item.box && inFlow
@@ -244,7 +318,7 @@ export function createMotionGroup(
     leaving.forEach(([element, item], index) => {
       const plan = plans[index]
       if (!plan) return forget(element, true)
-      const animation = play(element, item, plan.config, 0, EXIT)
+      const animation = play(element, item, out, 0, undefined, plan.config)
       if (plan.size) {
         takeOutOfFlow(element, plan.size)
         item.popped = true
@@ -281,7 +355,7 @@ export function createMotionGroup(
       if (item.popped) continue
       const next = measureBox(element, container)
       if (!item.box) item.box = next
-      else if (!sameBox(item.box, next)) {
+      else if (item.carried || !sameBox(item.box, next)) {
         const { position, display } = getComputedStyle(element)
         // A stuck sticky box reports where scrolling put it, and transforms do nothing on an inline box.
         const movable = position !== 'sticky' && position !== 'fixed' && display !== 'inline'
@@ -293,6 +367,7 @@ export function createMotionGroup(
       const running = item.flip
       item.box = next
       if (!animated) {
+        item.carried = undefined
         // Followed directly. A running animation is a difference from the box, so it carries on from the
         // new one; remember the step for the next time its position is sampled.
         if (running) {
@@ -306,18 +381,19 @@ export function createMotionGroup(
         }
         continue
       }
-      const from = currentBox(previous, running)
+      const from = item.carried ?? currentBox(previous, running)
       if (running && item.drift)
         from.position = from.position.map((value, index) => value + item.drift![index]!)
+      const moving = !!running || !!item.carried
       running?.cancel()
-      item.drift = undefined
+      item.drift = item.carried = undefined
       const flip = animateBox(
         element,
         from,
         next,
         mode,
         options.spring ?? LAYOUT,
-        !!running && !drawing
+        moving && !drawing
       )
       item.flip = flip
       void flip?.finished.then((settled) => {
@@ -326,6 +402,58 @@ export function createMotionGroup(
         item.flip = item.drift = undefined
       })
     }
+  }
+
+  /** The container's computed width and height in px, which are what `width` and `height` keyframes set. */
+  const measureFrame = () => {
+    if (!(container instanceof HTMLElement)) return
+    const { width, height } = getComputedStyle(container)
+    const size = [parseFloat(width), parseFloat(height)]
+    return size.every(Number.isFinite) ? size : undefined
+  }
+
+  /**
+   * Springs the container from the size it was drawn at to the size its content now gives it, so whatever
+   * follows the container moves along instead of jumping. `from` is where a size animation that was stopped
+   * for this change had got to. Only the dimension that changed is animated, and the animation is removed
+   * when it settles: the container is never left with a fixed size.
+   */
+  const syncFrame = (visible: boolean, animate: boolean, from?: Pose) => {
+    if (!options.layout || !visible) {
+      frame.animation?.cancel()
+      frame = {}
+      return
+    }
+    // Still playing: this run was a resize, quite possibly the one this animation is causing.
+    if (frame.animation) return
+    const next = measureFrame()
+    const previous = from?.position ?? frame.size
+    frame.size = next
+    if (!animate || !next || !previous || !container) return
+    const velocity = from?.velocity ?? [0, 0]
+    const [wide, tall] = next.map(
+      (value, index) =>
+        Math.abs(value - previous[index]!) >= 0.5 || Math.abs(velocity[index]!) >= LAYOUT_REST.speed
+    )
+    if (!wide && !tall) return
+    const animation = animateSpring(container, {
+      spring: options.spring ?? LAYOUT,
+      from: previous,
+      to: next,
+      velocity,
+      rest: LAYOUT_REST,
+      advance: !!from && !drawing,
+      frame: ([width = 0, height = 0]) => ({
+        ...(wide ? { width: `${Math.max(0, width)}px` } : null),
+        ...(tall ? { height: `${Math.max(0, height)}px` } : null),
+      }),
+    })
+    frame.animation = animation
+    void animation.finished.then((settled) => {
+      if (!settled || frame.animation !== animation) return
+      animation.cancel()
+      frame.animation = undefined
+    })
   }
 
   const run = (records: MutationRecord[], resized?: Resized) => {
@@ -337,6 +465,15 @@ export function createMotionGroup(
         const item = items.get(node as HTMLElement)
         if (item?.exiting && node.parentNode === host) revive(node as HTMLElement, item)
       }
+
+    // A deliberate change decides the container's size anew: stop the size animation, remembering where it
+    // was, so that everything below is measured against the size the content really has.
+    let resizing: Pose | undefined
+    if (!resized && frame.animation) {
+      resizing = frame.animation.sample()
+      frame.animation.cancel()
+      frame.animation = undefined
+    }
 
     const visible = rendered()
     const current = children()
@@ -352,17 +489,24 @@ export function createMotionGroup(
       else forget(element)
     })
     leave(leaving)
-    for (const element of current)
-      if (!items.has(element)) enter(element, visible && (started || !!options.initial))
+    for (const element of current) {
+      if (items.has(element)) continue
+      const old = visible ? counterpart(element) : undefined
+      if (old) takeOver(element, old)
+      else enter(element, visible && (started || !!options.initial))
+    }
     started = true
     order = children()
 
     // A resize animates only when it is the container's, and only when it is not part of a continuous one.
     // Everything else that got here was a deliberate change.
+    // While the container's own size is being animated, every resize is its doing.
     const now = performance.now()
-    const steady = resized === 'container' && now - lastResize > RESIZE_QUIET_MS
-    if (resized === 'container') lastResize = now
+    const outside = resized === 'container' && !frame.animation
+    const steady = outside && now - lastResize > RESIZE_QUIET_MS
+    if (outside) lastResize = now
     sync(visible, allowed() && (!resized || steady))
+    syncFrame(visible, allowed() && !resized, resizing)
     mutationObserver?.takeRecords()
   }
 
@@ -423,6 +567,7 @@ export function createMotionGroup(
 
     record() {
       if (destroyed || !options.layout || !rendered()) return
+      if (!frame.animation) frame.size = measureFrame()
       const measured: [Item, Box][] = []
       for (const [element, item] of items)
         if (!item.popped) measured.push([item, measureBox(element, container)])
@@ -437,6 +582,7 @@ export function createMotionGroup(
     destroy() {
       destroyed = true
       for (const [element, item] of [...items]) forget(element, item.exiting)
+      frame.animation?.cancel()
       order = []
       resizeObserver?.disconnect()
       mutationObserver?.disconnect()
