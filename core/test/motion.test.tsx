@@ -826,6 +826,35 @@ describe('motion group', () => {
     resize([host, 300])
     expect(running(host)).toHaveLength(0)
   })
+  it('leaves the shared container free for another group when it is destroyed mid-animation', () => {
+    const container = document.createElement('section')
+    container.style.cssText = 'width: 200px; height: 100px'
+    const hosts = [0, 1].map(() => {
+      const host = document.createElement('div')
+      host.style.display = 'contents'
+      hidden.add(host)
+      host.append(item('x'), item('y'))
+      container.append(host)
+      return host
+    })
+    document.body.append(container)
+    const [first, second] = hosts.map((host) =>
+      createMotionGroup(host, { layout: true, container })
+    )
+    hosts[0]!.firstElementChild!.remove()
+    container.style.height = '50px'
+    first!.flush()
+    expect(running(container)).toHaveLength(1)
+    first!.destroy()
+    expect(running(container)).toHaveLength(0)
+    // The other group is not left believing that the container is still being animated.
+    const moved = hosts[1]!.lastElementChild as HTMLElement
+    resize([container, 200], [moved, 100])
+    place(moved, 60, 0)
+    resize([container, 200])
+    expect(running(moved)).toHaveLength(1)
+    second!.destroy()
+  })
   it('removes leaving children and animations when destroyed', () => {
     const host = list('a', 'b')
     const group = createMotionGroup(host, { out: fade() })
@@ -870,6 +899,36 @@ describe('motion group, driven by a framework', () => {
     group.flush()
     expect(a!.parentNode).toBeNull()
     expect(running(a!)).toHaveLength(0)
+  })
+  it('does not remove a kept child when the group is destroyed', () => {
+    const host = list('a', 'b')
+    const a = host.firstElementChild as HTMLElement
+    place(a, 0, 0)
+    const group = createMotionGroup(host, { out: fade(), layout: true })
+    group.leave([a])
+    group.flush()
+    group.destroy()
+    // Still its owner's to remove, and as it was before it left.
+    expect(a.parentNode).toBe(host)
+    expect(a.inert).toBe(false)
+    expect(a.style.position).toBe('')
+  })
+  it('gives back only the styles it wrote, and only where they are still its own', () => {
+    const host = list('a', 'b')
+    const a = host.firstElementChild as HTMLElement
+    a.style.cssText = 'width: 80px; color: blue'
+    place(a, 0, 0)
+    const group = createMotionGroup(host, { out: fade(), layout: true })
+    group.leave([a])
+    group.flush()
+    // Its owner rewrites the style while it is leaving, as a child returning with new props would.
+    a.style.color = 'red'
+    a.style.top = '12px'
+    group.stay([a])
+    expect(a.style.color).toBe('red')
+    expect(a.style.top).toBe('12px')
+    expect(a.style.width).toBe('80px')
+    expect(a.style.position).toBe('')
   })
   it('lets a kept child stay, from wherever its exit had got to', () => {
     const host = list('a')
@@ -1105,6 +1164,38 @@ describe('Presence', () => {
     await settle()
     expect(container.querySelector('.note')).toBe(note)
     expect(running(note)).toHaveLength(0)
+  })
+  it('finds an element through its ref even when the order says nothing', async () => {
+    // Two keys, three elements: the order alone cannot tell which is whose.
+    function Mixed() {
+      const [shown, setShown] = useState(true)
+      return (
+        <section>
+          <button onClick={() => setShown((value) => !value)}>toggle</button>
+          <Presence out={fade()}>
+            {shown && <input key="field" className="field" defaultValue="" />}
+            <Pair key="pair" />
+          </Presence>
+        </section>
+      )
+    }
+    function Pair() {
+      return (
+        <>
+          <i />
+          <b />
+        </>
+      )
+    }
+    const { container } = render(<Mixed />)
+    const field = container.querySelector<HTMLInputElement>('.field')!
+    fireEvent.change(field, { target: { value: 'kept' } })
+    click(container, 'toggle')
+    running(field)[0]!.currentTime = 40
+    click(container, 'toggle')
+    expect(container.querySelector('.field')).toBe(field)
+    expect(field.value).toBe('kept')
+    await settle()
   })
   it('unmounts a leaving child only when its exit has finished', async () => {
     const unmounted = vi.fn()

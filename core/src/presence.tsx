@@ -21,8 +21,10 @@
  * - Presence renders a `display: contents` wrapper: it has no box, so the parent's grid or flex still lays the
  *   children out. Pass `asChild` to make your own element the host instead (a `ul`, or a container whose
  *   `> *`, `space-y-*` or `:first-child` styles must keep matching the children).
- * - Children are plain elements or components. They need no refs, no special component and no keys beyond
- *   React's own. Presence finds each child's DOM elements itself, by the order they stand in.
+ * - Children are plain elements or components, with no keys beyond React's own. Presence finds each child's
+ *   DOM element itself: through a ref where the child takes one (an element such as `<li>`, a forwardRef
+ *   component, any function component in React 19 that passes `ref` on), otherwise from the order the
+ *   elements stand in. A child it cannot place still plays its exit, as a detached element without its state.
  * - A leaving child is kept rendered with the props it last had and made inert. If its key returns before it
  *   has gone (an undo, a filter switched back), it is the same component and the same DOM: the exit turns
  *   around from where it is, and what the user typed or scrolled inside it is still there.
@@ -34,7 +36,7 @@
 
 import * as React from 'react'
 
-import { useComposedRefs } from './internal/compose-refs'
+import { composeRefs, useComposedRefs } from './internal/compose-refs'
 import { useLayoutEffect } from './internal/use-layout-effect'
 import { createMotionGroup, type MotionGroup, type MotionGroupOptions } from './motion/group'
 import type { Transition } from './motion/transition'
@@ -130,15 +132,44 @@ interface Memory {
   nodes: Map<string, HTMLElement[]>
   owned: WeakSet<Element>
   seen: WeakSet<Element>
+  /** What each child's own ref was last given, and the callbacks that record it. */
+  refs: Map<string, unknown>
+  setters: Map<string, (node: unknown) => void>
+}
+
+const FORWARD_REF = Symbol.for('react.forward_ref')
+const MEMO = Symbol.for('react.memo')
+const REACT_19 = parseInt(React.version, 10) >= 19
+
+/**
+ * Whether the element can be given a ref without React complaining: a DOM element, a forwardRef component,
+ * or from React 19 on any function component, where `ref` is an ordinary prop. A class takes a ref too, but
+ * it yields the instance, which is no use here.
+ */
+function takesRef(type: unknown): boolean {
+  if (typeof type === 'string') return true
+  if (typeof type === 'function')
+    return REACT_19 && !(type.prototype as { isReactComponent?: unknown })?.isReactComponent
+  const kind = (type as { $$typeof?: symbol } | null)?.$$typeof
+  if (kind === FORWARD_REF) return true
+  return kind === MEMO && takesRef((type as unknown as { type: unknown }).type)
+}
+
+/** The ref an element was written with. React 19 keeps it in props; before that, on the element. */
+function refOf(element: React.ReactElement): React.Ref<unknown> | undefined {
+  const props = element.props as { ref?: React.Ref<unknown> }
+  const inProps = Object.getOwnPropertyDescriptor(props, 'ref')?.get
+  if (inProps && 'isReactWarning' in inProps) return (element as { ref?: React.Ref<unknown> }).ref
+  return props.ref ?? (REACT_19 ? undefined : (element as { ref?: React.Ref<unknown> }).ref)
 }
 
 /**
- * Finds the DOM elements of the keys that do not have any yet. React does not say which element a child
- * rendered, so it is read off the order: the host's children stand in the order of their keys, the elements
- * of known keys mark the places, and the new elements between two marks belong to the new keys between them.
- * One new key takes however many elements there are. Several share them evenly when they divide evenly, as
- * the rows of a list do; otherwise those keys stay unknown and simply do not animate their exit in place.
- * An element with `data-presence-key` is given to that key outright.
+ * Finds the DOM elements of the keys that do not have any yet, from the most certain source down:
+ * an element that names its key with `data-presence-key`; the element the child's own ref was given, when
+ * that is a child of the host; then the order. The host's children stand in the order of their keys, the
+ * elements of known keys mark the places, and the new elements between two marks belong to the new keys
+ * between them: all of them to a single key, one each when there are exactly as many as keys. Anything else
+ * would be a guess, and those keys stay unknown.
  */
 function locate(host: HTMLElement, rendered: Entry[], memory: Memory) {
   const dom = Array.from(host.children).filter(
@@ -161,15 +192,19 @@ function locate(host: HTMLElement, rendered: Entry[], memory: Memory) {
       const entry = named === undefined ? undefined : unknown.find((e) => written(e.key) === named)
       if (entry && fresh(node)) give(entry.key, [node])
     }
+    for (const { key } of unknown) {
+      const node = memory.refs.get(key)
+      if (node instanceof HTMLElement && node.parentNode === host && fresh(node)) give(key, [node])
+    }
     let index = 0
     let keys: string[] = []
     const share = (until: number) => {
       const nodes: HTMLElement[] = []
       for (; index < until; index++) if (fresh(dom[index]!)) nodes.push(dom[index]!)
-      if (keys.length && nodes.length && nodes.length % keys.length === 0) {
-        const each = nodes.length / keys.length
-        keys.forEach((key, i) => give(key, nodes.slice(i * each, (i + 1) * each)))
-      }
+      const waiting = keys.filter((key) => !memory.nodes.has(key))
+      if (waiting.length === 1 && keys.length === 1) give(waiting[0]!, nodes)
+      else if (waiting.length === keys.length && nodes.length === keys.length)
+        keys.forEach((key, i) => give(key, [nodes[i]!]))
       keys = []
     }
     for (const entry of rendered) {
@@ -216,6 +251,8 @@ const Presence = React.forwardRef<HTMLElement, PresenceProps>(function Presence(
     nodes: new Map(),
     owned: new WeakSet(),
     seen: new WeakSet(),
+    refs: new Map(),
+    setters: new Map(),
   }).current
   const onExitCompleteRef = React.useRef(onExitComplete)
   onExitCompleteRef.current = onExitComplete
@@ -254,10 +291,18 @@ const Presence = React.forwardRef<HTMLElement, PresenceProps>(function Presence(
       container: asChild ? host : host.parentElement,
     }
     let current = groupRef.current
+    let revived = false
     if (current?.host === host) current.group.configure(options)
     else {
       current?.group.destroy()
       current = groupRef.current = { host, group: createMotionGroup(host, options) }
+      // A group that was torn down mid-exit (a route hidden by <Activity>, StrictMode's second mount) never
+      // reported those exits as done. Nothing is playing them any more: let the children go.
+      for (const [key, phase] of memory.phase)
+        if (phase === 'leaving') {
+          memory.phase.set(key, 'left')
+          revived = true
+        }
     }
     const { group } = current
 
@@ -281,13 +326,24 @@ const Presence = React.forwardRef<HTMLElement, PresenceProps>(function Presence(
         })
       }
     }
-    for (const key of memory.phase.keys())
-      if (!shown.has(key)) {
-        memory.phase.delete(key)
-        memory.nodes.delete(key)
+    for (const key of memory.phase.keys()) {
+      if (shown.has(key)) continue
+      // React has removed this child. If an element recorded as its own is still here, the pairing was
+      // wrong and the exit was played on another child: bring that one back, and trust none of the pairings.
+      const strays = (memory.nodes.get(key) ?? []).filter((node) => node.parentNode === host)
+      if (memory.phase.get(key) !== 'present' && strays.length) {
+        group.stay(strays)
+        memory.nodes.clear()
+        memory.owned = new WeakSet()
       }
+      memory.phase.delete(key)
+      memory.nodes.delete(key)
+      memory.refs.delete(key)
+      memory.setters.delete(key)
+    }
     memory.rendered = rendered
     group.flush()
+    if (revived) rerender()
   })
   useLayoutEffect(
     () => () => {
@@ -297,15 +353,25 @@ const Presence = React.forwardRef<HTMLElement, PresenceProps>(function Presence(
     []
   )
 
-  const list = rendered.map((entry) =>
-    entry.element ? (
+  const list = rendered.map((entry) => {
+    if (!entry.element) return entry.node
+    let child = entry.node as React.ReactElement
+    if (takesRef(child.type)) {
+      let record = memory.setters.get(entry.key)
+      if (!record) {
+        record = (node) => void memory.refs.set(entry.key, node)
+        memory.setters.set(entry.key, record)
+      }
+      child = React.cloneElement(child as React.ReactElement<{ ref?: React.Ref<unknown> }>, {
+        ref: composeRefs(refOf(child), record),
+      })
+    }
+    return (
       <PresentContext.Provider key={entry.key} value={wanted.has(entry.key)}>
-        {entry.node}
+        {child}
       </PresentContext.Provider>
-    ) : (
-      entry.node
     )
-  )
+  })
   return (
     <>
       <BeforeCommit run={() => groupRef.current?.group.record()} />

@@ -144,6 +144,25 @@ export function animateBox(
  * height, read while it was still in the flow: those are the exact used values, where offsetWidth rounds to
  * whole pixels and a box one fraction too narrow wraps its text.
  */
+/** Every inline property that takeOutOfFlow and pinAt write, by its longhand names. */
+export const POPPED = [
+  'position',
+  'left',
+  'top',
+  'right',
+  'bottom',
+  'width',
+  'height',
+  'margin-top',
+  'margin-right',
+  'margin-bottom',
+  'margin-left',
+  'grid-row-start',
+  'grid-row-end',
+  'grid-column-start',
+  'grid-column-end',
+] as const
+
 export function takeOutOfFlow(element: HTMLElement, size: { width: string; height: string }): void {
   const set = (property: string, value: string) => element.style.setProperty(property, value)
   set('position', 'absolute')
@@ -153,9 +172,11 @@ export function takeOutOfFlow(element: HTMLElement, size: { width: string; heigh
   set('bottom', 'auto')
   set('width', size.width)
   set('height', size.height)
-  set('margin', '0')
+  // Longhands, so that each can be put back on its own.
+  for (const side of ['top', 'right', 'bottom', 'left']) set(`margin-${side}`, '0')
   // In a grid, an absolutely positioned child is placed inside its grid area unless the area is auto.
-  set('grid-area', 'auto')
+  for (const line of ['row-start', 'row-end', 'column-start', 'column-end'])
+    set(`grid-${line}`, 'auto')
 }
 
 /**

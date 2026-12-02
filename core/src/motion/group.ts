@@ -42,6 +42,7 @@ import {
   LAYOUT_REST,
   animateBox,
   currentBox,
+  POPPED,
   measureBox,
   pinAt,
   sameBox,
@@ -129,7 +130,9 @@ interface Item {
   /** Out of the flow: its box no longer says anything about the layout. */
   popped?: boolean
   /** What leaving changed on the element, to put back when it goes or returns. */
-  resting?: { css: string; inert: boolean }
+  resting?: { inert: boolean; styles: [property: string, value: string, priority: string][] }
+  /** The same properties as they stand after leaving, to tell later whether they are still this group's. */
+  held?: Map<string, string>
   timer?: ReturnType<typeof setTimeout>
   /** Leaving but kept in the DOM by its owner; `finished` once its exit has played. */
   retained?: boolean
@@ -155,6 +158,8 @@ const RESIZE_QUIET_MS = 150
  * finishing (a throttled background tab, an element the browser stopped rendering).
  */
 const EXIT_SLACK_MS = 400
+/** The last child of a long staggered list starts no later than this many seconds after the first. */
+const STAGGER_MAX = 0.8
 
 /**
  * A container's computed width and height, and the animation that is taking them there. The container belongs
@@ -163,6 +168,8 @@ const EXIT_SLACK_MS = 400
  */
 type Frame = { size?: number[]; animation?: SpringAnimation }
 const frames = new WeakMap<Element, Frame>()
+/** Which group tracks the other children of a container. */
+const keepers = new WeakMap<Element, object>()
 
 export function createMotionGroup(
   host: HTMLElement,
@@ -254,11 +261,21 @@ export function createMotionGroup(
     })
   }
 
+  /**
+   * Puts back what leaving changed, one property at a time and only where the value is still the one this
+   * group wrote. An element that stays mounted may have had its style rewritten by its owner in the meantime
+   * (a child that returns with new props); a snapshot of the whole style attribute would undo that.
+   */
   const restore = (element: HTMLElement, item: Item) => {
     if (!item.resting) return
-    element.style.cssText = item.resting.css
-    element.inert = item.resting.inert
-    item.resting = undefined
+    const style = element.style
+    for (const [property, value, priority] of item.resting.styles) {
+      if (style.getPropertyValue(property) !== item.held?.get(property)) continue
+      if (value) style.setProperty(property, value, priority)
+      else style.removeProperty(property)
+    }
+    if (element.inert) element.inert = item.resting.inert
+    item.resting = item.held = undefined
     item.popped = false
   }
 
@@ -343,7 +360,14 @@ export function createMotionGroup(
     const out = options.out
     if (!out || !leaving.length) return done?.()
     for (const [element, item, anchor] of leaving) {
-      item.resting = { css: element.style.cssText, inert: element.inert }
+      item.resting = {
+        inert: element.inert,
+        styles: POPPED.map((property) => [
+          property,
+          element.style.getPropertyValue(property),
+          element.style.getPropertyPriority(property),
+        ]),
+      }
       item.exiting = true
       if (anchor === undefined) item.retained = true
       else host.insertBefore(element, anchor)
@@ -394,7 +418,10 @@ export function createMotionGroup(
     })
     const popped = leaving.filter(([element, item]) => item.popped && items.get(element) === item)
     const landed = popped.map(([element]) => measureBox(element, container))
-    popped.forEach(([element, item], index) => pinAt(element, item.box!, landed[index]!))
+    popped.forEach(([element, item], index) => {
+      pinAt(element, item.box!, landed[index]!)
+      item.held = new Map(POPPED.map((name) => [name, element.style.getPropertyValue(name)]))
+    })
   }
 
   /**
@@ -403,7 +430,9 @@ export function createMotionGroup(
    */
   const bystanders = () => {
     const around = new Set<HTMLElement>()
-    if (options.layout && container && container !== host)
+    // One group per container looks after them: two would each add their own movement to the same sibling.
+    if (container && !keepers.has(container)) keepers.set(container, items)
+    if (options.layout && container && container !== host && keepers.get(container) === items)
       for (const node of container.children)
         if (node instanceof HTMLElement && !node.contains(host) && node.getClientRects().length)
           around.add(node)
@@ -607,7 +636,7 @@ export function createMotionGroup(
     for (const element of arriving) {
       const old = visible ? counterpart(element, arriving) : undefined
       if (old) takeOver(element, old)
-      else enter(element, appears, (options.stagger ?? 0) * 1000 * entered++)
+      else enter(element, appears, Math.min((options.stagger ?? 0) * entered++, STAGGER_MAX) * 1000)
     }
     started = true
     order = children()
@@ -662,6 +691,7 @@ export function createMotionGroup(
   const observe = () => {
     resizeObserver?.disconnect()
     mutationObserver?.disconnect()
+    if (container && keepers.get(container) === items) keepers.delete(container)
     inlineSize = undefined
     container = options.container === undefined ? host : options.container
     // A display: contents element has no box. Its children are laid out by the nearest ancestor that has one.
@@ -727,8 +757,13 @@ export function createMotionGroup(
 
     destroy() {
       destroyed = true
-      for (const [element, item] of [...items]) forget(element, item.exiting)
-      frameOf().animation?.cancel()
+      // A leaving child that its owner keeps mounted is the owner's to remove.
+      for (const [element, item] of [...items]) forget(element, item.exiting && !item.retained)
+      if (container && keepers.get(container) === items) keepers.delete(container)
+      // The container's state is shared with any other group under it: leave nothing stale behind.
+      const frame = frameOf()
+      frame.animation?.cancel()
+      frame.animation = undefined
       order = []
       resizeObserver?.disconnect()
       mutationObserver?.disconnect()
