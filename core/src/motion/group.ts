@@ -41,7 +41,12 @@
  * Children of a host that is itself removed do not play exits: the observer sees nothing, as it should.
  */
 
-import { animateSpring, canAnimate, prefersReducedMotion, type SpringAnimation } from './animate'
+import {
+  animate as animateValues,
+  canAnimate,
+  prefersReducedMotion,
+  type MotionAnimation,
+} from './animate'
 import {
   LAYOUT_REST,
   animateBox,
@@ -54,7 +59,7 @@ import {
   type Box,
   type LayoutMode,
 } from './layout'
-import type { SpringConfig } from './spring'
+import { spring, type Integrator } from './physics'
 import { resolveTransition, type Transition, type TransitionConfig } from './transition'
 
 export interface MotionGroupOptions {
@@ -68,8 +73,11 @@ export interface MotionGroupOptions {
    * and height are animated too when such a change alters them, so what follows the container moves along.
    */
   layout?: LayoutMode
-  /** Spring for layout animation. */
-  spring?: SpringConfig
+  /**
+   * What moves the children, and the container's size, to their new places. Defaults to
+   * spring({ duration: 0.35 }). One for the whole group: the children close a gap together.
+   */
+  layoutPhysics?: Integrator
   /** Also play `in` for the children present when the group starts. */
   initial?: boolean
   /** 'user' (default) follows prefers-reduced-motion, 'always' never animates, 'never' always animates. */
@@ -123,10 +131,10 @@ export interface MotionGroup {
 interface Item {
   exiting: boolean
   /** Enter/exit playback, the transition it is drawn with, and what that was resolved from. */
-  presence?: { animation: SpringAnimation; config: TransitionConfig; source: Transition }
+  presence?: { animation: MotionAnimation; config: TransitionConfig; source: Transition }
   /** The layout box the child was last seen at, and the animation that is taking it there. */
   box?: Box
-  flip?: SpringAnimation
+  flip?: MotionAnimation
   /** Where the child will be laid out once the container has reached its new size, when that differs. */
   rest?: Box
   /** Where another element was drawn, and how fast it moved, when this one took over from it. */
@@ -151,9 +159,9 @@ interface Item {
 type Cause = 'container' | 'children'
 type Pose = { position: number[]; velocity: number[]; painted?: boolean }
 
-const ENTER: SpringConfig = { duration: 0.3 }
-const EXIT: SpringConfig = { duration: 0.2 }
-const LAYOUT: SpringConfig = { duration: 0.35 }
+const ENTER = spring({ duration: 0.3 })
+const EXIT = spring({ duration: 0.2 })
+const LAYOUT = spring({ duration: 0.35 })
 /**
  * Two size changes this close together are one continuous resize (the window, a splitter, a sliding drawer).
  * Layout then follows directly instead of chasing every frame with a new spring.
@@ -174,7 +182,7 @@ const STAGGER_MAX = 0.8
  */
 interface Frame {
   size?: number[]
-  animation?: SpringAnimation
+  animation?: MotionAnimation
   /** The size the animation started from, to tell how far along it is. */
   from?: number[]
   /** The groups under this container. They stop watching sizes while its own size is animated. */
@@ -279,17 +287,17 @@ export function createMotionGroup(
   const children = () =>
     Array.from(host.children).filter((node): node is HTMLElement => node instanceof HTMLElement)
 
-  /** The spring a direction asks for: `in`'s on the way in, `out`'s on the way out. */
-  const springFor = (to: 0 | 1, config: TransitionConfig) => {
+  /** The physics a direction asks for: `in`'s on the way in, `out`'s on the way out. */
+  const physicsFor = (to: 0 | 1, config: TransitionConfig) => {
     const own = to === 1 ? options.in : options.out
     return (
-      (own && typeof own !== 'function' ? own.spring : config.spring) ?? (to === 1 ? ENTER : EXIT)
+      (own && typeof own !== 'function' ? own.physics : config.physics) ?? (to === 1 ? ENTER : EXIT)
     )
   }
 
   /**
    * Springs presence toward `to`. A running transition continues from where it is and keeps its look, so an
-   * exit that turns around does not switch to the `in` transition's styles; only the spring is the
+   * exit that turns around does not switch to the `in` transition's styles; only the physics are the
    * direction's own. Otherwise the transition is `resolved`, or resolved from `source` now, and starts at
    * `start` or at the far end.
    */
@@ -306,8 +314,8 @@ export function createMotionGroup(
     const config = running?.config ?? resolved ?? resolveTransition(source, element)
     const from = running?.animation.sample() ?? start ?? { position: [1 - to], velocity: [0] }
     running?.animation.cancel()
-    const animation = animateSpring(element, {
-      spring: springFor(to, config),
+    const animation = animateValues(element, {
+      physics: physicsFor(to, config),
       from: from.position,
       to: [to],
       velocity: from.velocity,
@@ -580,7 +588,7 @@ export function createMotionGroup(
         from,
         next,
         mode,
-        options.spring ?? LAYOUT,
+        options.layoutPhysics ?? LAYOUT,
         moving && !drawing
       )
       item.flip = flip
@@ -635,8 +643,8 @@ export function createMotionGroup(
     for (const [element, item] of items)
       if (!item.popped) rests.set(item, measureBox(element, container))
     const start = (advance: boolean) =>
-      animateSpring(container!, {
-        spring: options.spring ?? LAYOUT,
+      animateValues(container!, {
+        physics: options.layoutPhysics ?? LAYOUT,
         from: previous,
         to: next,
         velocity,

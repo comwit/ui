@@ -12,7 +12,7 @@
  * The @comwit/ui Presence engine watches its children: one that appears plays `in`, one that is removed stays
  * mounted until `out` has played, and with `layout` the rest spring to their new places while the container
  * springs to its new size. If a key returns before its child has gone (an undo, a filter switched back), the
- * exit turns around and the child keeps its state. This file holds only the transitions and spring values;
+ * exit turns around and the child keeps its state. This file holds only the transitions and their physics;
  * edit PRESETS to tune them.
  *
  * - Presence renders a `display: contents` wrapper, so the parent's grid or flex still lays the children out.
@@ -28,48 +28,49 @@
  *   above the page): it opens and closes the block's own height, so real layout pushes everything after it.
  *   Lists and grids use `layout` instead.
  *
- * Springs use { duration (perceived seconds), bounce (0 = no overshoot) }. Transitions animate transform,
+ * Physics are spring({ duration (perceived seconds), bounce (0 = no overshoot) }) here; doubleSpring() eases in
+ * as well, and inertia() speeds up until it arrives, which suits an `out`. Transitions animate transform,
  * opacity and filter; layout uses the separate translate and scale properties, so both run on one element.
  */
 
 import * as React from 'react'
 import { Presence as PresencePrimitive, type Transition } from '@comwit/ui'
-import { blur, collapse, fade, fly, scale } from '@comwit/ui/motion'
+import { blur, collapse, fade, fly, scale, spring } from '@comwit/ui/motion'
 
 type Preset = { in: Transition | false; out: Transition | false }
 
 const PRESETS = {
   /** Opacity only. */
   fade: {
-    in: fade({ spring: { duration: 0.25 } }),
-    out: fade({ spring: { duration: 0.18 } }),
+    in: fade({ physics: spring({ duration: 0.25 }) }),
+    out: fade({ physics: spring({ duration: 0.18 }) }),
   },
   /** Cards, chips and tiles: grows in with a light bounce, shrinks away without one. */
   pop: {
-    in: scale({ from: 0.88, spring: { duration: 0.32, bounce: 0.22 } }),
-    out: scale({ from: 0.88, spring: { duration: 0.18 } }),
+    in: scale({ from: 0.88, physics: spring({ duration: 0.32, bounce: 0.22 }) }),
+    out: scale({ from: 0.88, physics: spring({ duration: 0.18 }) }),
   },
   /** Toasts and banners: rises into place, sinks slightly as it fades. */
   rise: {
-    in: fly({ y: 16, scale: 0.96, spring: { duration: 0.34, bounce: 0.18 } }),
-    out: fly({ y: 8, scale: 0.96, spring: { duration: 0.2 } }),
+    in: fly({ y: 16, scale: 0.96, physics: spring({ duration: 0.34, bounce: 0.18 }) }),
+    out: fly({ y: 8, scale: 0.96, physics: spring({ duration: 0.2 }) }),
   },
   /** Content swapped in place: sharpens in, blurs out. */
   blur: {
-    in: blur({ amount: 6, spring: { duration: 0.3 } }),
-    out: blur({ amount: 6, spring: { duration: 0.2 } }),
+    in: blur({ amount: 6, physics: spring({ duration: 0.3 }) }),
+    out: blur({ amount: 6, physics: spring({ duration: 0.2 }) }),
   },
   /** One block in the flow, such as an inline error or a banner: opens and closes its own height. */
   collapse: {
-    in: collapse({ spring: { duration: 0.3 } }),
-    out: collapse({ spring: { duration: 0.24 } }),
+    in: collapse({ physics: spring({ duration: 0.3 }) }),
+    out: collapse({ physics: spring({ duration: 0.24 }) }),
   },
   /** No enter or exit; use with `layout` to animate movement only. */
   none: { in: false, out: false },
 } satisfies Record<string, Preset>
 
 /** Children moving to a new place. */
-const LAYOUT_SPRING = { duration: 0.38, bounce: 0.12 }
+const LAYOUT_PHYSICS = spring({ duration: 0.38, bounce: 0.12 })
 
 type PresencePreset = keyof typeof PRESETS
 
@@ -83,7 +84,7 @@ function Presence({
   in: enter,
   out,
   transition,
-  spring = LAYOUT_SPRING,
+  layoutPhysics = LAYOUT_PHYSICS,
   ...props
 }: PresenceProps) {
   const transitions: Preset = PRESETS[preset]
@@ -91,7 +92,7 @@ function Presence({
     <PresencePrimitive
       in={enter ?? transition ?? transitions.in}
       out={out ?? transition ?? transitions.out}
-      spring={spring}
+      layoutPhysics={layoutPhysics}
       {...props}
     />
   )

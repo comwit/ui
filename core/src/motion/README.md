@@ -2,21 +2,23 @@
 
 The animation engine behind `Presence`, `usePresenceAnimation` and the animated icons. It has no framework and no dependencies, and is published as `@comwit/ui/motion`.
 
-Values are computed by a spring integrator and played through the Web Animations API. The spring is integrated up front, each frame's values become a keyframe, and the browser plays the keyframes with linear timing. Nothing runs per frame in JS. Transform, opacity and filter keyframes run on the compositor, so motion stays smooth while the main thread is busy.
+Values are computed by an integrator, a spring unless you name another, and played through the Web Animations API. The motion is simulated up front, each frame's values become a keyframe, and the browser plays the keyframes with linear timing. Nothing runs per frame in JS. Transform, opacity and filter keyframes run on the compositor, so motion stays smooth while the main thread is busy.
 
-| File            | What it does                                                                                                                                             |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `spring.ts`     | Integrates a spring over a vector of values into frames (semi-implicit Euler, 60 samples per second). Samples position and velocity at any time.         |
-| `animate.ts`    | `animateSpring(element, …)` bakes the frames into keyframes and plays them. `sample()` reads the live values, so the next animation continues from them. |
-| `transition.ts` | Enter/exit transitions as `style(t)`, with the `fade`, `fly`, `scale`, `blur` and `collapse` presets.                                                    |
-| `layout.ts`     | Measures layout boxes and springs an element from its old box to its new one (FLIP).                                                                     |
-| `group.ts`      | `createMotionGroup(host, …)` drives one host's children: appear, leave, return and move, and the container's own size.                                   |
-| `shared.ts`     | `shareLayout(element, id)` moves one thing between elements in different places (a tab underline).                                                       |
+| File            | What it does                                                                                                                                       |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `physics.ts`    | What moves a value: `spring()`, `doubleSpring()`, `inertia()`, and the `Integrator` shape for one of your own.                                     |
+| `simulate.ts`   | Runs an integrator over a vector of values into frames (60 samples per second). Samples position and velocity at any time.                         |
+| `spring.ts`     | Spring settings and constants (semi-implicit Euler).                                                                                               |
+| `animate.ts`    | `animate(element, …)` bakes the frames into keyframes and plays them. `sample()` reads the live values, so the next animation continues from them. |
+| `transition.ts` | Enter/exit transitions as `style(t)`, with the `fade`, `fly`, `scale`, `blur` and `collapse` presets.                                              |
+| `layout.ts`     | Measures layout boxes and springs an element from its old box to its new one (FLIP).                                                               |
+| `group.ts`      | `createMotionGroup(host, …)` drives one host's children: appear, leave, return and move, and the container's own size.                             |
+| `shared.ts`     | `shareLayout(element, id)` moves one thing between elements in different places (a tab underline).                                                 |
 
 ## Rules the engine follows
 
-- **Interruptions continue.** When a target changes mid-flight, the current position and velocity are sampled from the running animation and the spring is simulated again from there. Nothing jumps and nothing stops dead. A child removed while it is still entering plays its entrance backwards, and a child that returns while it is still leaving plays its exit backwards. The look stays that of the transition already running; the spring is that of the new direction.
-- **Springs run on real values.** A transition springs its presence `t` (0 = absent, 1 = present). Layout springs the box itself, `left`, `top`, `width` and `height` in px, and converts each frame to `translate` and `scale`. Rest thresholds follow the unit: 0.002 for progress, 0.25px for boxes.
+- **Interruptions continue.** When a target changes mid-flight, the current position and velocity are sampled from the running animation and the motion is simulated again from there. Those two numbers are all that is handed over, whatever the physics on either side. Nothing jumps and nothing stops dead. A child removed while it is still entering plays its entrance backwards, and a child that returns while it is still leaving plays its exit backwards. The look stays that of the transition already running; the physics are those of the new direction.
+- **Physics run on real values.** A transition moves its presence `t` (0 = absent, 1 = present). Layout springs the box itself, `left`, `top`, `width` and `height` in px, and converts each frame to `translate` and `scale`. Rest thresholds follow the unit: 0.002 for progress, 0.25px for boxes.
 - **Layout and transitions use different properties.** Layout writes `translate` and `scale`; transitions write `transform`, `opacity` and `filter`. Both can run on one element, and neither touches the other.
 - **Layout adds, it does not replace.** Its keyframes are the difference from the new box and end at none, composited onto the element's own `translate` and `scale`. A child shifted or scaled by its own styles, as Tailwind's `translate-*` and `scale-*` utilities do, keeps that while it moves.
 - **Boxes are layout values.** They come from `offsetLeft/Top/Width/Height`, relative to the container. Transforms and scrolling do not change them, so a running animation or a scaling ancestor never disturbs a measurement. A sticky child is the exception: its offset follows the scroll position while it is stuck, so sticky and fixed children are never animated.
@@ -24,6 +26,80 @@ Values are computed by a spring integrator and played through the Web Animations
 - **Nothing is left behind.** When an enter or a move settles, its animation is cancelled and the element is back on its own styles. Only an exit holds its last frame, until the element is removed.
 - **The pipeline is synchronous.** A change is handled in the same task it is noticed in, before the next paint.
 - **No script runs per frame.** Every animation is simulated once and handed to the browser with its timing. While one of the group's own animations changes sizes on every frame, the container springing to its new size or a `collapse` playing, the group stops watching sizes: those frames are its own doing, and the children's keyframes were made against them. Sizes are read once when it ends. An interruption reads the position and velocity at the animation's current time and simulates again from there.
+
+## Physics
+
+Every motion takes an integrator. Where none is given it is a spring.
+
+```ts
+import { spring, doubleSpring, inertia } from '@comwit/ui/motion'
+
+spring({ duration: 0.3, bounce: 0.2 }) // or { stiffness, damping, mass }
+doubleSpring({ duration: 0.3, follower: 0.6 })
+inertia({ acceleration: 30, resistance: 1.5 })
+```
+
+```
+        spring               doubleSpring              inertia
+  1 ┤     ___------    1 ┤        __-----     1 ┤            /
+    │   /                │      /                │           /
+    │  /                 │    _/                 │         _/
+    │ /                  │  _/                   │      __/
+  0 ┼/-------------    0 ┼-'-------------     0 ┼---''---------
+     fast, then eases     eases in and out      speeds up, then stops
+     arrivals, moves      moves, shared ones    exits
+```
+
+| Physics          | What it is                                                                                         | Notes                                                                                                                        |
+| ---------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `spring()`       | A damped spring. `duration` is the perceived length in seconds, `bounce` the overshoot (0 = none). | Linear: the same curve over 1 unit and over 400px.                                                                           |
+| `doubleSpring()` | A leader spring heads for the target; the drawn value follows the leader.                          | Takes longer than a spring with the same settings. `follower` below 1 starts later still.                                    |
+| `inertia()`      | A constant push against drag. No overshoot, no easing out.                                         | `acceleration` is in units of the animated value per second squared: progress (0 to 1) in a transition, px in a layout move. |
+
+Where each one goes:
+
+```
+<Presence in={…} out={…} layout layoutPhysics={…}>      useLayoutId(id, { physics })
+            │       │               │                                    │
+            │       │               └─ the children that stay, and       └─ the element that
+            │       │                  the container's size: one            takes over
+            │       │                  for the group
+            │       └─ fade({ physics }): the child that leaves
+            └─ fly({ physics }): the child that arrives
+```
+
+A transition carries its own physics because the direction decides what suits it. `layoutPhysics` is one for the whole group because the children close a gap together. For one child among several, pass a function, which is resolved for each child as it arrives or leaves:
+
+```ts
+createMotionGroup(list, {
+  in: (element) =>
+    fly({
+      y: 12,
+      physics:
+        element.dataset.kind === 'hero'
+          ? doubleSpring({ duration: 0.5 })
+          : spring({ duration: 0.3 }),
+    }),
+})
+```
+
+An integrator is two functions, the shape ssgoi uses:
+
+```ts
+import type { Integrator } from '@comwit/ui/motion'
+
+const linear: Integrator = {
+  step: ({ position }, target, dt) => ({
+    position: Math.min(target, position + 4 * dt),
+    velocity: 4,
+  }),
+  isSettled: ({ position }, target) => position >= target,
+}
+```
+
+`step` may return an object with more on it than `position` and `velocity`; it is handed back on the next step and dropped when the run ends. A run always starts from a position and a velocity alone, which is what lets any motion take over from any other.
+
+The values of a vector are integrated one by one. Under a spring they settle together; under `inertia()` a value with less far to go arrives first, so a diagonal layout move bends.
 
 ## Using it without React
 
@@ -63,7 +139,7 @@ createMotionGroup(list, {
 })
 ```
 
-When a child appears whose identity equals that of exactly one leaving child, it takes over from it: the same transition from the same progress and speed, and a move that starts at the box the leaving child was drawn at. The leaving child is removed at once, so on screen its exit simply turns around. Both sides have to be unique: with two leaving children of that identity, or two arriving ones, nothing is matched. An element replaced by another of the same identity in one change is swapped at once. The React binding supplies `identity` from keys.
+When a child appears whose identity equals that of exactly one leaving child, it takes over from it: the same transition from the same progress and speed, and a move that starts at the box the leaving child was drawn at. The leaving child is removed at once, so on screen its exit simply turns around. Both sides have to be unique: with two leaving children of that identity, or two arriving ones, nothing is matched. An element replaced by another of the same identity in one change is swapped at once. The React `Presence` does not use `identity`: it keeps the leaving component mounted (see below), so a returning key is the same node. A child it could not place is matched by nothing; give that child's element `data-presence-key` so it can be placed.
 
 With `layout`, the container's own computed `width` and `height` are tracked like a child's box. When a change to the children alters them, the container springs from the size it was drawn at to its new one, and the animation is removed when it settles, so the container is never left with a fixed size. Whatever follows the container moves along with it. Only changes the group animates start this; while it plays, resizes are taken to be its own doing.
 
@@ -71,13 +147,13 @@ The container is resized first and the children are measured after, with the con
 
 The container defaults to the host. If that is a `display: contents` element, the nearest ancestor with a box is used instead.
 
-For a single element, use `animateSpring` directly:
+For a single element, use `animate` directly:
 
 ```ts
-import { animateSpring } from '@comwit/ui/motion'
+import { animate, spring } from '@comwit/ui/motion'
 
-let run = animateSpring(element, {
-  spring: { duration: 0.4, bounce: 0.2 },
+let run = animate(element, {
+  physics: spring({ duration: 0.4, bounce: 0.2 }),
   from: [0],
   to: [240],
   frame: ([x]) => ({ translate: `${x}px 0` }),
@@ -86,8 +162,8 @@ let run = animateSpring(element, {
 // Later, mid-flight: head back from wherever it is, keeping its momentum.
 const { position, velocity } = run.sample()
 run.cancel()
-run = animateSpring(element, {
-  spring: { duration: 0.4 },
+run = animate(element, {
+  physics: spring({ duration: 0.4 }),
   from: position,
   to: [0],
   velocity,
@@ -152,6 +228,8 @@ The React binding is `useLayoutId(id)`, which returns the ref to give to whichev
 | `layoutId`                                                     | `useLayoutId(id)`: moves, scales, keeps the corner radius, and gives the place back to the previous element. The two do not crossfade.                                     |
 | `<MotionConfig reducedMotion>`                                 | `reducedMotion` on `Presence`                                                                                                                                              |
 | `staggerChildren`                                              | `stagger`, for children that appear                                                                                                                                        |
+| `transition={{ type: 'spring', … }}`                           | `physics: spring({ … })` on the transition, `layoutPhysics` on `Presence`                                                                                                  |
+| `transition={{ type: 'inertia' }}`                             | Not the same thing: Motion's decelerates from a velocity with no target. `inertia()` here accelerates to a target.                                                         |
 
 What is different here:
 
@@ -164,7 +242,7 @@ What is different here:
 - A shared element is corrected for any time-based transform animation on its ancestors, whoever started it.
 - The engine works without React.
 
-Not covered: `propagate`, `usePresence` with a manual `safeToRemove`, `layout` on a single element anywhere in the tree (children of a `Presence` only), exit animations on elements deeper than a direct child, cancelling the stretch of a scaled child's content, shadows under scale, `layout="preserve-aspect"`, crossfading shared elements, variants, gestures and drag.
+Not covered: `propagate`, `usePresence` with a manual `safeToRemove`, `layout` on a single element anywhere in the tree (children of a `Presence` only), exit animations on elements deeper than a direct child, cancelling the stretch of a scaled child's content, shadows under scale, `layout="preserve-aspect"`, crossfading shared elements, tweens with easing curves, decay from a release velocity, variants, gestures and drag.
 
 ## Limits
 

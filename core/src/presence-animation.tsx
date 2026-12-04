@@ -28,22 +28,26 @@ import * as React from 'react'
 
 import { usePresenceExit } from './internal/presence'
 import { useLayoutEffect } from './internal/use-layout-effect'
-import { animateSpring, canAnimate, type SpringAnimation } from './motion/animate'
+import { animate, canAnimate, type MotionAnimation } from './motion/animate'
+import { toIntegrator, type Integrator, type Physics } from './motion/physics'
 import type { SpringConfig } from './motion/spring'
 
 interface PresenceAnimationOptions {
   /** Style at progress t (0 = closed, 1 = open). A bouncing spring may briefly push t above 1. */
   style: (t: number) => Keyframe
-  /** Enter spring. Defaults to { duration: 0.28 }. */
-  enter?: SpringConfig
-  /** Exit spring. Defaults to { duration: 0.2 }. */
-  exit?: SpringConfig
+  /**
+   * Enter physics: spring settings, or an integrator from @comwit/ui/motion (spring(), doubleSpring(),
+   * inertia()). Defaults to { duration: 0.28 }.
+   */
+  enter?: Physics
+  /** Exit physics, as `enter`. Defaults to { duration: 0.2 }. */
+  exit?: Physics
   /** Called just before the part disappears after exit settles (for example, overlay-kit unmount). */
   onExitComplete?: () => void
 }
 
-const ENTER: SpringConfig = { duration: 0.28 }
-const EXIT: SpringConfig = { duration: 0.2 }
+const ENTER: Physics = { duration: 0.28 }
+const EXIT: Physics = { duration: 0.2 }
 
 function usePresenceAnimation<T extends Element = HTMLElement>(
   options: PresenceAnimationOptions
@@ -54,7 +58,7 @@ function usePresenceAnimation<T extends Element = HTMLElement>(
   optionsRef.current = options
   const exitRef = React.useRef(onExitComplete)
   exitRef.current = onExitComplete
-  const runRef = React.useRef<SpringAnimation | null>(null)
+  const runRef = React.useRef<MotionAnimation | null>(null)
 
   // Start during layout so the closed appearance is applied before the first paint, avoiding a flash.
   useLayoutEffect(() => {
@@ -73,8 +77,8 @@ function usePresenceAnimation<T extends Element = HTMLElement>(
     const from = previous?.sample() ?? { position: [0], velocity: [0] }
     previous?.cancel()
 
-    const animation = animateSpring(node, {
-      spring: present ? enter : exit,
+    const animation = animate(node, {
+      physics: toIntegrator(present ? enter : exit),
       from: from.position,
       to: [present ? 1 : 0],
       velocity: from.velocity,
@@ -96,4 +100,4 @@ function usePresenceAnimation<T extends Element = HTMLElement>(
 }
 
 export { usePresenceAnimation }
-export type { PresenceAnimationOptions, SpringConfig }
+export type { Integrator, Physics, PresenceAnimationOptions, SpringConfig }

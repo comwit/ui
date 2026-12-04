@@ -1,21 +1,16 @@
 /**
- * Spring playback through the Web Animations API. The spring is integrated up front, each frame's values are
+ * Playback through the Web Animations API. The motion is simulated up front, each frame's values are
  * turned into a keyframe, and the browser plays the keyframes with linear timing. WAAPI picks the start time
  * (pending play), so playback begins with the first painted frame, and transform/opacity keyframes run on the
  * compositor while the main thread is busy.
  */
 
-import {
-  FRAME_MS,
-  sampleSpring,
-  simulateSpring,
-  type SpringConfig,
-  type SpringRest,
-  type SpringTrack,
-} from './spring'
+import type { Integrator, Rest } from './physics'
+import { FRAME_MS, sampleTrack, simulate, type Track } from './simulate'
 
-export interface SpringAnimationOptions {
-  spring: SpringConfig
+export interface AnimateOptions {
+  /** What moves the values: spring(), doubleSpring(), inertia(), or an integrator of your own. */
+  physics: Integrator
   from: readonly number[]
   to: readonly number[]
   /** Starting velocity per second, in the units of the values. Pass the sampled velocity of the motion being replaced. */
@@ -35,22 +30,22 @@ export interface SpringAnimationOptions {
   advance?: boolean
   /** Hold the first frame for this many ms before playing, as for the later children of a staggered entrance. */
   delay?: number
-  rest?: SpringRest
+  rest?: Rest
 }
 
-export interface SpringAnimation {
+export interface MotionAnimation {
   /** The values this animation settles on. */
   readonly to: readonly number[]
   /** Playback length in ms. */
   readonly duration: number
-  /** Values and velocities right now. Feed them to the next animateSpring to continue the motion elsewhere. */
+  /** Values and velocities right now. Feed them to the next animate() to continue the motion elsewhere. */
   sample(): { position: number[]; velocity: number[] }
   /**
    * Whether a frame of it has been on screen. An animation made in this very task has not been painted, and
    * one that takes over from it has no pose to skip past.
    */
   painted(): boolean
-  /** Resolves true once the spring has played to rest, false if it was cancelled first. */
+  /** Resolves true once the motion has played to rest, false if it was cancelled first. */
   readonly finished: Promise<boolean>
   /** Stops playback and removes the animated styles. */
   cancel(): void
@@ -65,7 +60,7 @@ export function prefersReducedMotion(): boolean {
 }
 
 /** Where the values end up, for environments without element.animate. */
-function settled(to: readonly number[]): SpringAnimation {
+function settled(to: readonly number[]): MotionAnimation {
   return {
     to,
     duration: 0,
@@ -76,12 +71,12 @@ function settled(to: readonly number[]): SpringAnimation {
   }
 }
 
-export function animateSpring(element: Element, options: SpringAnimationOptions): SpringAnimation {
-  const { spring, from, to, velocity, frame, fill = 'both', composite, advance, rest } = options
+export function animate(element: Element, options: AnimateOptions): MotionAnimation {
+  const { physics, from, to, velocity, frame, fill = 'both', composite, advance, rest } = options
   const delay = Math.max(0, options.delay ?? 0)
   if (!canAnimate(element)) return settled(to)
 
-  const track: SpringTrack = simulateSpring(spring, from, to, velocity, rest)
+  const track: Track = simulate(physics, from, to, velocity, rest)
   const last = track.positions.length - 1
   const keyframes = track.positions.map((values, index) => ({
     ...frame(values),
@@ -102,7 +97,7 @@ export function animateSpring(element: Element, options: SpringAnimationOptions)
     sample: () =>
       cancelled
         ? { position: [...to], velocity: to.map(() => 0) }
-        : sampleSpring(track, Number(animation.currentTime ?? 0) - delay),
+        : sampleTrack(track, Number(animation.currentTime ?? 0) - delay),
     // The start time is set when the browser first draws it; until then it is only pending.
     painted: () => cancelled || animation.startTime !== null,
     finished: animation.finished.then(

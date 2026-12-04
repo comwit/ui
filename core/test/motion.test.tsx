@@ -5,17 +5,20 @@ import { LayoutScope, useLayoutId } from '../src/layout-id'
 import { Presence, useIsPresent } from '../src/presence'
 import {
   animateBox,
-  animateSpring,
+  animate,
   blur,
   collapse,
   createMotionGroup,
   fade,
   fly,
   resolveTransition,
-  sampleSpring,
+  sampleTrack,
   shareLayout,
   scale,
-  simulateSpring,
+  simulate,
+  spring,
+  doubleSpring,
+  inertia,
   FRAME_MS,
   type Box,
 } from '../src/motion'
@@ -191,7 +194,7 @@ afterEach(() => {
 
 describe('spring integrator', () => {
   it('ends exactly on the target, at rest', () => {
-    const track = simulateSpring({ duration: 0.3 }, [0], [1])
+    const track = simulate(spring({ duration: 0.3 }), [0], [1])
     expect(track.positions.length).toBeGreaterThan(2)
     expect(track.positions.at(-1)).toEqual([1])
     expect(track.velocities.at(-1)).toEqual([0])
@@ -199,47 +202,127 @@ describe('spring integrator', () => {
   })
   it('overshoots only when it bounces', () => {
     const peak = (bounce: number) =>
-      Math.max(...simulateSpring({ duration: 0.4, bounce }, [0], [1]).positions.map(([p]) => p!))
+      Math.max(...simulate(spring({ duration: 0.4, bounce }), [0], [1]).positions.map(([p]) => p!))
     expect(peak(0)).toBeLessThanOrEqual(1)
     expect(peak(0.4)).toBeGreaterThan(1.02)
   })
   it('moves every value of a vector on one clock', () => {
-    const track = simulateSpring({ duration: 0.3 }, [0, 200], [1, -50])
+    const track = simulate(spring({ duration: 0.3 }), [0, 200], [1, -50])
     expect(track.positions.at(-1)).toEqual([1, -50])
     // The same spring acts on each value, so they are the same curve at different scales.
     const [progress, px] = track.positions[5]!
     expect((200 - px!) / 250).toBeCloseTo(progress!, 6)
   })
   it('accepts physical constants', () => {
-    const light = simulateSpring({ stiffness: 400, damping: 40 }, [0], [1])
-    const heavy = simulateSpring({ stiffness: 400, damping: 40, mass: 4 }, [0], [1])
+    const light = simulate(spring({ stiffness: 400, damping: 40 }), [0], [1])
+    const heavy = simulate(spring({ stiffness: 400, damping: 40, mass: 4 }), [0], [1])
     expect(heavy.duration).toBeGreaterThan(light.duration)
   })
   it('carries velocity into a reversal instead of stopping dead', () => {
-    const opening = simulateSpring({ duration: 0.3 }, [0], [1])
-    const mid = sampleSpring(opening, 80)
+    const opening = simulate(spring({ duration: 0.3 }), [0], [1])
+    const mid = sampleTrack(opening, 80)
     expect(mid.velocity[0]).toBeGreaterThan(0)
-    const closing = simulateSpring({ duration: 0.3 }, mid.position, [0], mid.velocity)
-    const fromRest = simulateSpring({ duration: 0.3 }, mid.position, [0])
+    const closing = simulate(spring({ duration: 0.3 }), mid.position, [0], mid.velocity)
+    const fromRest = simulate(spring({ duration: 0.3 }), mid.position, [0])
     // The forward momentum is still there one frame later: it has turned back less than a start from rest.
     expect(closing.velocities[0]).toEqual(mid.velocity)
     expect(closing.positions[1]![0]).toBeGreaterThan(fromRest.positions[1]![0]!)
     expect(closing.positions.at(-1)).toEqual([0])
   })
   it('samples between frames and clamps outside the track', () => {
-    const track = simulateSpring({ duration: 0.3 }, [0], [1])
-    const between = sampleSpring(track, FRAME_MS * 2.5).position[0]!
+    const track = simulate(spring({ duration: 0.3 }), [0], [1])
+    const between = sampleTrack(track, FRAME_MS * 2.5).position[0]!
     expect(between).toBeCloseTo((track.positions[2]![0]! + track.positions[3]![0]!) / 2, 10)
-    expect(sampleSpring(track, -5).position).toEqual([0])
-    expect(sampleSpring(track, 1e6).position).toEqual([1])
+    expect(sampleTrack(track, -5).position).toEqual([0])
+    expect(sampleTrack(track, 1e6).position).toEqual([1])
   })
 })
 
-describe('animateSpring', () => {
+describe('physics', () => {
+  const run = (
+    physics: Parameters<typeof simulate>[0],
+    from = [0],
+    to = [1],
+    velocity?: number[]
+  ) => simulate(physics, from, to, velocity).positions.map(([p]) => p!)
+
+  it('a double spring starts more gently than a spring and still arrives', () => {
+    const single = run(spring({ duration: 0.3 }))
+    const double = run(doubleSpring({ duration: 0.3 }))
+    expect(double[2]!).toBeLessThan(single[2]! / 2)
+    expect(double.at(-1)).toBe(1)
+    expect(Math.max(...double)).toBeLessThanOrEqual(1.001)
+    expect(double.length).toBeGreaterThan(single.length)
+  })
+
+  it('a softer follower starts later still', () => {
+    const same = run(doubleSpring({ duration: 0.3 }))
+    const soft = run(doubleSpring({ duration: 0.3, follower: 0.4 }))
+    expect(soft[6]!).toBeLessThan(same[6]!)
+  })
+
+  it('a double spring taken over mid-flight keeps its position and speed', () => {
+    const opening = simulate(doubleSpring({ duration: 0.3 }), [0], [1])
+    const mid = sampleTrack(opening, 100)
+    const closing = simulate(doubleSpring({ duration: 0.3 }), mid.position, [0], mid.velocity)
+    expect(closing.positions[0]).toEqual(mid.position)
+    // Still moving the way it was going: nothing stops dead, and nothing jumps.
+    expect(closing.positions[1]![0]!).toBeGreaterThan(mid.position[0]!)
+    expect(closing.positions.at(-1)).toEqual([0])
+  })
+
+  it('inertia speeds up all the way and stops on the target', () => {
+    const track = simulate(inertia({ acceleration: 30 }), [0], [1])
+    const steps = track.positions.slice(1, -1).map(([p], i) => p! - track.positions[i]![0]!)
+    steps.forEach((step, i) => i && expect(step).toBeGreaterThan(steps[i - 1]!))
+    expect(Math.max(...track.positions.map(([p]) => p!))).toBe(1)
+    expect(track.positions.at(-1)).toEqual([1])
+  })
+
+  it('inertia runs toward a lower target too, and drag caps its speed', () => {
+    expect(run(inertia({ acceleration: 30 }), [1], [0]).at(-1)).toBe(0)
+    const free = simulate(inertia({ acceleration: 30 }), [0], [1])
+    const dragged = simulate(inertia({ acceleration: 30, resistance: 4 }), [0], [1])
+    expect(dragged.duration).toBeGreaterThan(free.duration)
+    const top = Math.max(...dragged.velocities.map(([v]) => v!))
+    expect(top).toBeLessThan(Math.sqrt(30 / 4) + 0.01)
+  })
+
+  it('takes any integrator with step and isSettled', () => {
+    const linear = {
+      step: ({ position }: { position: number }, target: number, dt: number) => ({
+        position: Math.min(target, position + 4 * dt),
+        velocity: 4,
+      }),
+      isSettled: ({ position }: { position: number }, target: number) => position >= target,
+    }
+    const track = simulate(linear, [0], [1])
+    // A quarter of a second at 4 per second, give or take the frame it lands in.
+    expect(Math.abs(track.duration - 250)).toBeLessThanOrEqual(FRAME_MS + 0.01)
+    expect(track.positions.at(-1)).toEqual([1])
+    expect(track.positions[3]![0]).toBeCloseTo(0.2)
+  })
+
+  it('a transition plays with the physics it names', () => {
+    const host = document.createElement('div')
+    document.body.append(host)
+    const group = createMotionGroup(host, { in: fade({ physics: inertia({ acceleration: 30 }) }) })
+    const added = item('a')
+    host.append(added)
+    group.flush()
+    const opacities = running(added)[0]!.keyframes.map((frame) => Number(frame.opacity))
+    // Accelerating: halfway through the frames it has covered less than half the way.
+    expect(opacities[Math.floor(opacities.length / 2)]!).toBeLessThan(0.5)
+    expect(opacities.at(-1)).toBe(1)
+    group.destroy()
+  })
+})
+
+describe('animate', () => {
   it('bakes one keyframe per frame and plays them linearly', () => {
     const element = item('a')
-    const playback = animateSpring(element, {
-      spring: { duration: 0.3 },
+    const playback = animate(element, {
+      physics: spring({ duration: 0.3 }),
       from: [0],
       to: [1],
       frame: ([t = 0]) => ({ opacity: t }),
@@ -255,27 +338,27 @@ describe('animateSpring', () => {
   })
   it('reports how it ended and releases the element on cancel', async () => {
     const element = item('a')
-    const options = { spring: { duration: 0.2 }, from: [0], to: [1], frame: () => ({}) }
-    const played = animateSpring(element, options)
+    const options = { physics: spring({ duration: 0.2 }), from: [0], to: [1], frame: () => ({}) }
+    const played = animate(element, options)
     animations[0]!.finish()
     await expect(played.finished).resolves.toBe(true)
-    const stopped = animateSpring(element, options)
+    const stopped = animate(element, options)
     stopped.cancel()
     await expect(stopped.finished).resolves.toBe(false)
     expect(animations[1]!.effect).toBeNull()
   })
   it('starts one frame in when it takes over a pose that is already on screen', () => {
-    const options = { spring: { duration: 0.3 }, from: [0], to: [1], frame: () => ({}) }
-    animateSpring(item('a'), options)
-    animateSpring(item('b'), { ...options, advance: true })
+    const options = { physics: spring({ duration: 0.3 }), from: [0], to: [1], frame: () => ({}) }
+    animate(item('a'), options)
+    animate(item('b'), { ...options, advance: true })
     expect(animations[0]!.currentTime).toBe(0)
     expect(animations[1]!.currentTime).toBeCloseTo(FRAME_MS)
   })
   it('settles at once where the browser cannot animate', async () => {
     const element = item('a')
     Object.defineProperty(element, 'animate', { value: undefined })
-    const playback = animateSpring(element, {
-      spring: { duration: 0.2 },
+    const playback = animate(element, {
+      physics: spring({ duration: 0.2 }),
       from: [0],
       to: [1],
       frame: () => ({}),
@@ -333,7 +416,7 @@ describe('layout animation', () => {
 
   it('draws the element at its old box and springs it home with translate', () => {
     const element = item('a')
-    animateBox(element, at(old), { ...old, left: 120, top: 30 }, true, { duration: 0.3 })
+    animateBox(element, at(old), { ...old, left: 120, top: 30 }, true, spring({ duration: 0.3 }))
     const { keyframes } = animations[0]!
     expect(keyframes[0]!.translate).toBe('-120px -30px')
     expect(keyframes.at(-1)!.translate).toBe('0px 0px')
@@ -341,29 +424,35 @@ describe('layout animation', () => {
     expect(keyframes[0]!.transform).toBeUndefined()
   })
   it("adds to the element's own translate and scale instead of replacing them", () => {
-    animateBox(item('a'), at(old), { ...old, left: 120 }, true, { duration: 0.3 })
+    animateBox(item('a'), at(old), { ...old, left: 120 }, true, spring({ duration: 0.3 }))
     expect(animations[0]!.options.composite).toBe('add')
   })
   it('does nothing when the box did not move', () => {
-    expect(animateBox(item('a'), at(old), old, true, { duration: 0.3 })).toBeUndefined()
+    expect(animateBox(item('a'), at(old), old, true, spring({ duration: 0.3 }))).toBeUndefined()
     expect(animations).toHaveLength(0)
   })
   it("scales from the old size only in 'size' mode", () => {
     const next: Box = { left: 0, top: 0, width: 200, height: 40 }
-    animateBox(item('a'), at(old), next, true, { duration: 0.3 })
+    animateBox(item('a'), at(old), next, true, spring({ duration: 0.3 }))
     expect(animations[0]).toBeUndefined()
-    animateBox(item('b'), at(old), next, 'size', { duration: 0.3 })
+    animateBox(item('b'), at(old), next, 'size', spring({ duration: 0.3 }))
     expect(animations[0]!.keyframes[0]).toMatchObject({ scale: '0.5 1', translate: '0px 0px' })
     expect(animations[0]!.keyframes.at(-1)).toMatchObject({ scale: '1 1' })
   })
   it('continues from the sampled box and velocity when retargeted mid-flight', () => {
     const element = item('a')
-    const first = animateBox(element, at(old), { ...old, left: 200 }, true, { duration: 0.4 })!
+    const first = animateBox(
+      element,
+      at(old),
+      { ...old, left: 200 },
+      true,
+      spring({ duration: 0.4 })
+    )!
     animations[0]!.currentTime = 100
     const mid = first.sample()
     expect(mid.position[0]).toBeGreaterThan(0)
     expect(mid.position[0]).toBeLessThan(200)
-    animateBox(element, mid, { ...old, left: 0, top: 80 }, true, { duration: 0.4 }, true)
+    animateBox(element, mid, { ...old, left: 0, top: 80 }, true, spring({ duration: 0.4 }), true)
     expect(animations[1]!.currentTime).toBeCloseTo(FRAME_MS)
     const { keyframes } = animations[1]!
     const [x, y] = String(keyframes[0]!.translate).split(' ').map(parseFloat)

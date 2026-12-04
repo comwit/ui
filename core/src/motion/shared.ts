@@ -17,12 +17,14 @@
  * is the difference from that. The corner radius is held at its own value while the element is scaled.
  */
 
-import { canAnimate, prefersReducedMotion, type SpringAnimation } from './animate'
+import { canAnimate, prefersReducedMotion, type MotionAnimation } from './animate'
 import { LAYOUT_REST } from './layout'
-import { FRAME_MS, sampleSpring, simulateSpring, type SpringConfig } from './spring'
+import { spring, type Integrator } from './physics'
+import { FRAME_MS, sampleTrack, simulate } from './simulate'
 
 export interface SharedLayoutOptions {
-  spring?: SpringConfig
+  /** What moves the element to its place. Defaults to spring({ duration: 0.35 }). */
+  physics?: Integrator
   /** Also scale from the old element's size. Defaults to true; pass false to only move. */
   size?: boolean
   /** 'user' (default) follows prefers-reduced-motion, 'always' never animates, 'never' always animates. */
@@ -34,7 +36,7 @@ interface Member {
   element: HTMLElement
   options: SharedLayoutOptions
   /** The move that is bringing this element to its place. */
-  move?: SpringAnimation
+  move?: MotionAnimation
   /** Keeps the element invisible while a later one stands in for it. */
   hidden?: Animation
 }
@@ -44,7 +46,7 @@ interface Shared {
   left?: Pose & { at: number }
 }
 
-const SPRING: SpringConfig = { duration: 0.35 }
+const PHYSICS = spring({ duration: 0.35 })
 /** A released box is taken up by an element attached in the same change, not by one that appears later. */
 const HANDOVER_MS = 100
 const shared = new Map<string, Shared>()
@@ -66,7 +68,7 @@ function drawn({ element, move }: Member): Pose | undefined {
  * Springs `element` from the viewport box `from` to its own place. The keyframes are differences from where
  * the layout and the ancestors' animations put the element at each frame.
  */
-function travel(element: HTMLElement, from: Pose, options: SharedLayoutOptions): SpringAnimation {
+function travel(element: HTMLElement, from: Pose, options: SharedLayoutOptions): MotionAnimation {
   const resize = options.size !== false
   // Step the animations of everything around the element through the time this one will take.
   const around = (element.ownerDocument.getAnimations?.() ?? []).filter((animation) => {
@@ -83,8 +85,8 @@ function travel(element: HTMLElement, from: Pose, options: SharedLayoutOptions):
 
   if (around.length) seek(Infinity)
   const rest = boxOf(element)
-  const track = simulateSpring(
-    options.spring ?? SPRING,
+  const track = simulate(
+    options.physics ?? PHYSICS,
     resize ? from.position : [from.position[0]!, from.position[1]!, rest[2]!, rest[3]!],
     rest,
     resize ? from.velocity : [from.velocity[0]!, from.velocity[1]!, 0, 0],
@@ -153,7 +155,7 @@ function travel(element: HTMLElement, from: Pose, options: SharedLayoutOptions):
     sample: () =>
       cancelled
         ? { position: [...rest], velocity: [0, 0, 0, 0] }
-        : sampleSpring(track, Number(playing[0]!.currentTime ?? 0)),
+        : sampleTrack(track, Number(playing[0]!.currentTime ?? 0)),
     painted: () => cancelled || playing[0]!.startTime !== null,
     finished: playing[0]!.finished.then(
       () => true,

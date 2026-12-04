@@ -30,7 +30,8 @@
  *   around from where it is, and what the user typed or scrolled inside it is still there.
  * - `in` and `out` are read when a child arrives or leaves, so they can depend on the current state (the
  *   direction of a carousel) without being passed down to the child.
- * - Springs are integrated up front and played by the Web Animations API (see ./motion); nothing runs per frame
+ * - Motion is simulated up front (springs by default; `physics` on a transition and `layoutPhysics` here take
+ *   doubleSpring(), inertia() or an integrator of your own) and played by the Web Animations API (see ./motion); nothing runs per frame
  *   in JS, and a change that arrives mid-flight continues from the current position and velocity.
  */
 
@@ -228,7 +229,7 @@ const Presence = React.forwardRef<HTMLElement, PresenceProps>(function Presence(
     out,
     transition,
     layout,
-    spring,
+    layoutPhysics,
     initial,
     stagger,
     mode = 'sync',
@@ -282,7 +283,7 @@ const Presence = React.forwardRef<HTMLElement, PresenceProps>(function Presence(
       in: enter === undefined ? transition : enter,
       out: leaves,
       layout,
-      spring,
+      layoutPhysics,
       initial,
       stagger,
       reducedMotion,

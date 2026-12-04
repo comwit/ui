@@ -1,6 +1,6 @@
 /**
  * Enter/exit transitions in the Svelte style: a transition describes how an element looks at presence `t`
- * (0 = absent, 1 = present), and a spring moves `t`. Entering plays 0 → 1, exiting plays the current value → 0,
+ * (0 = absent, 1 = present), and physics move `t`: a spring unless the transition names another. Entering plays 0 → 1, exiting plays the current value → 0,
  * so one definition serves both directions and a reversal continues from where the element is.
  *
  * `style(1)` must be the element's resting look: when an enter settles, the animation is removed and the
@@ -10,13 +10,16 @@
  * `scale` properties, so both can run on one element at the same time.
  */
 
-import type { SpringConfig } from './spring'
+import type { Integrator } from './physics'
 
 export interface TransitionConfig {
   /** Style at presence t. A bouncing spring briefly pushes t past 1. */
   style: (t: number) => Keyframe
-  /** Spring that moves t. Defaults to a short spring without bounce. */
-  spring?: SpringConfig
+  /**
+   * What moves t: spring(), doubleSpring(), inertia(), or an integrator of your own. Defaults to a short
+   * spring without bounce.
+   */
+  physics?: Integrator
   /**
    * The styles change the element's size, so its neighbours are moved by the layout on every frame. A group
    * then leaves them to it and does not watch sizes while the transition plays.
@@ -38,11 +41,11 @@ const mix = (from: number, t: number) => round(from + (1 - from) * t)
 interface Fade {
   /** Opacity when absent. Defaults to 0. */
   opacity?: number
-  spring?: SpringConfig
+  physics?: Integrator
 }
 
-export function fade({ opacity = 0, spring }: Fade = {}): TransitionConfig {
-  return { style: (t) => ({ opacity: mix(opacity, clamp(t)) }), spring }
+export function fade({ opacity = 0, physics }: Fade = {}): TransitionConfig {
+  return { style: (t) => ({ opacity: mix(opacity, clamp(t)) }), physics }
 }
 
 interface Fly extends Fade {
@@ -54,7 +57,7 @@ interface Fly extends Fade {
 }
 
 /** Travels in from an offset while fading, optionally growing from `scale`. */
-export function fly({ x = 0, y = 0, scale = 1, opacity = 0, spring }: Fly = {}): TransitionConfig {
+export function fly({ x = 0, y = 0, scale = 1, opacity = 0, physics }: Fly = {}): TransitionConfig {
   return {
     style: (t) => ({
       opacity: mix(opacity, clamp(t)),
@@ -62,7 +65,7 @@ export function fly({ x = 0, y = 0, scale = 1, opacity = 0, spring }: Fly = {}):
         `translate3d(${round(x * (1 - t))}px, ${round(y * (1 - t))}px, 0)` +
         (scale === 1 ? '' : ` scale(${mix(scale, t)})`),
     }),
-    spring,
+    physics,
   }
 }
 
@@ -72,10 +75,10 @@ interface Scale extends Fade {
 }
 
 /** Grows from `from` around the element's transform-origin while fading. */
-export function scale({ from = 0.9, opacity = 0, spring }: Scale = {}): TransitionConfig {
+export function scale({ from = 0.9, opacity = 0, physics }: Scale = {}): TransitionConfig {
   return {
     style: (t) => ({ opacity: mix(opacity, clamp(t)), transform: `scale(${mix(from, t)})` }),
-    spring,
+    physics,
   }
 }
 
@@ -84,13 +87,13 @@ interface Blur extends Fade {
   amount?: number
 }
 
-export function blur({ amount = 8, opacity = 0, spring }: Blur = {}): TransitionConfig {
+export function blur({ amount = 8, opacity = 0, physics }: Blur = {}): TransitionConfig {
   return {
     style: (t) => ({
       opacity: mix(opacity, clamp(t)),
       filter: `blur(${round(amount * (1 - clamp(t)))}px)`,
     }),
-    spring,
+    physics,
   }
 }
 
@@ -109,7 +112,7 @@ interface Collapse extends Fade {
  * page: real layout then moves whatever follows. Lists and grids use `layout`, which moves the group's own
  * children with transforms and springs the container's size.
  */
-export function collapse({ axis = 'y', opacity = 0, spring }: Collapse = {}): Transition {
+export function collapse({ axis = 'y', opacity = 0, physics }: Collapse = {}): Transition {
   return (element) => {
     const computed = getComputedStyle(element)
     const px = (value: string) => parseFloat(value) || 0
@@ -144,7 +147,7 @@ export function collapse({ axis = 'y', opacity = 0, spring }: Collapse = {}): Tr
           frame[property] = `${round(value * shown)}px`
         return frame
       },
-      spring,
+      physics,
       resizes: true,
     }
   }

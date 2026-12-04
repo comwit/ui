@@ -11,12 +11,12 @@
  * the difference from the new box and end at none, so a child that is already shifted or scaled by its own
  * styles, as Tailwind's translate and scale utilities do, keeps that while it moves.
  *
- * The spring runs on the box itself (left, top, width, height in px). If the layout changes again mid-flight,
+ * The physics run on the box itself (left, top, width, height in px). If the layout changes again mid-flight,
  * the current box and its velocity become the start of the next animation.
  */
 
-import { animateSpring, type SpringAnimation } from './animate'
-import type { SpringConfig, SpringRest } from './spring'
+import { animate, type MotionAnimation } from './animate'
+import type { Integrator, Rest } from './physics'
 
 export interface Box {
   left: number
@@ -32,7 +32,7 @@ export interface Box {
 export type LayoutMode = boolean | 'size'
 
 /** Rest thresholds in px. */
-export const LAYOUT_REST: SpringRest = { delta: 0.25, speed: 2.5 }
+export const LAYOUT_REST: Rest = { delta: 0.25, speed: 2.5 }
 /** Differences below this are subpixel rounding, not movement. */
 const EPSILON = 0.5
 
@@ -71,7 +71,7 @@ const toValues = ({ left, top, width, height }: Box) => [left, top, width, heigh
 /** Where the element is drawn right now and how fast it is moving: mid-animation values, or its layout box at rest. */
 export function currentBox(
   box: Box,
-  animation: SpringAnimation | undefined
+  animation: MotionAnimation | undefined
 ): { position: number[]; velocity: number[] } {
   return animation?.sample() ?? { position: toValues(box), velocity: [0, 0, 0, 0] }
 }
@@ -84,16 +84,16 @@ function transformOrigin(element: HTMLElement): [number, number] {
 
 /**
  * Springs the element from the box it is drawn at (`from`, with `velocity`) to its new layout box `to`.
- * Returns undefined when the two are indistinguishable and nothing is moving. `advance` as in animateSpring.
+ * Returns undefined when the two are indistinguishable and nothing is moving. `advance` as in animate().
  */
 export function animateBox(
   element: HTMLElement,
   from: { position: readonly number[]; velocity: readonly number[] },
   to: Box,
   mode: LayoutMode,
-  spring: SpringConfig,
+  physics: Integrator,
   advance = false
-): SpringAnimation | undefined {
+): MotionAnimation | undefined {
   const target = toValues(to)
   const still = from.velocity.every((v) => Math.abs(v) < LAYOUT_REST.speed)
   const resize =
@@ -110,11 +110,11 @@ export function animateBox(
   if (!moved && !resize && still) return undefined
 
   const [originX, originY] = resize ? transformOrigin(element) : [0, 0]
-  // Without resizing, the size is not animated: keep its springs at rest so they cannot prolong the motion.
+  // Without resizing, the size is not animated: keep those values at rest so they cannot prolong the motion.
   const [left = 0, top = 0, width = 0, height = 0] = from.position
   const [vx = 0, vy = 0, vw = 0, vh = 0] = from.velocity
-  return animateSpring(element, {
-    spring,
+  return animate(element, {
+    physics,
     from: resize ? [left, top, width, height] : [left, top, to.width, to.height],
     to: target,
     velocity: resize ? [vx, vy, vw, vh] : [vx, vy, 0, 0],

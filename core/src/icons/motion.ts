@@ -1,4 +1,5 @@
-import { FRAME_MS, springConstants, springStep } from '../motion/spring'
+import { FRAME_MS } from '../motion/simulate'
+import { springConstants, springStep } from '../motion/spring'
 import type { IconMotion, IconPose } from './types'
 
 const LIMIT_MS = 2000

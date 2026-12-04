@@ -10,7 +10,7 @@ export const specs = [
     imports: [
       { from: '@comwit/ui-templates/presence', names: ['Presence'] },
       { from: '@comwit/ui', names: ['useLayoutId'] },
-      { from: '@comwit/ui/motion', names: ['fade', 'fly'] },
+      { from: '@comwit/ui/motion', names: ['doubleSpring', 'fade', 'fly', 'inertia', 'spring'] },
       { from: '@comwit/ui-templates/button', names: ['Button'] },
       { from: '@comwit/ui-templates/input', names: ['Input'] },
     ],
@@ -204,7 +204,7 @@ const offset = forward ? 24 : -24
 return (
   <div className="grid w-72 gap-3">
     <div className="grid h-20 place-items-center overflow-hidden rounded-card border border-border bg-card">
-      <Presence mode="wait" in={fly({ x: offset })} out={fly({ x: -offset, spring: { duration: 0.15 } })}>
+      <Presence mode="wait" in={fly({ x: offset })} out={fly({ x: -offset, physics: spring({ duration: 0.15 }) })}>
         <p key={step} className="text-body-sm font-semibold text-foreground">
           Step {step} of 4
         </p>
@@ -379,7 +379,7 @@ return (
     <Presence transition={fade()}>
       {open && <div key="scrim" className="absolute inset-0 bg-overlay" onClick={() => setOpen(false)} />}
     </Presence>
-    <Presence in={fly({ y: 12, scale: 0.94, spring: { duration: 0.3, bounce: 0.2 } })} out={fly({ y: 8, scale: 0.96 })}>
+    <Presence in={fly({ y: 12, scale: 0.94, physics: spring({ duration: 0.3, bounce: 0.2 }) })} out={fly({ y: 8, scale: 0.96 })}>
       {open && (
         <div
           key="dialog"
@@ -399,6 +399,61 @@ return (
         </div>
       )}
     </Presence>
+  </div>
+)`,
+      },
+      {
+        name: 'Physics',
+        description:
+          'What moves a child belongs to its transition. A chip arrives on a spring, a wide one on a double spring that eases in, and a removed one speeds away on inertia. The ones that stay close the gap on a double spring.',
+        renderFn: `const next = React.useRef(4)
+const [chips, setChips] = React.useState([
+  { id: 1, kind: 'chip' },
+  { id: 2, kind: 'wide' },
+  { id: 3, kind: 'chip' },
+])
+const add = (kind: string) => setChips((list) => [{ id: next.current++, kind }, ...list])
+return (
+  <div className="grid w-80 gap-3">
+    <div className="flex gap-2">
+      <Button variant="outline" size="sm" onClick={() => add('chip')}>
+        <PlusIcon />
+        Chip
+      </Button>
+      <Button variant="outline" size="sm" onClick={() => add('wide')}>
+        <PlusIcon />
+        Wide
+      </Button>
+    </div>
+    <div className="relative flex h-40 flex-wrap content-start gap-2">
+      <Presence
+        in={(element) =>
+          fly({
+            y: 14,
+            physics:
+              element.dataset.kind === 'wide'
+                ? doubleSpring({ duration: 0.35 })
+                : spring({ duration: 0.3, bounce: 0.2 }),
+          })
+        }
+        out={fly({ y: 14, physics: inertia({ acceleration: 30, resistance: 1.5 }) })}
+        layout
+        layoutPhysics={doubleSpring({ duration: 0.25 })}
+      >
+        {chips.map((chip) => (
+          <button
+            key={chip.id}
+            type="button"
+            data-kind={chip.kind}
+            aria-label={'Remove ' + chip.kind + ' ' + chip.id}
+            onClick={() => setChips((list) => list.filter((item) => item.id !== chip.id))}
+            className={'${tile} h-12 ' + (chip.kind === 'wide' ? 'w-40' : 'w-[4.5rem]')}
+          >
+            {chip.id}
+          </button>
+        ))}
+      </Presence>
+    </div>
   </div>
 )`,
       },
