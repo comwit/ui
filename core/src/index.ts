@@ -32,6 +32,15 @@ export * as Switch from './switch'
 export * from './slot'
 // Overlay enter/exit animation takes only spring settings and style(t); integration and Web Animations API playback are internal.
 export * from './presence-animation'
+// Local enter/exit/layout transitions for your own content: wrap children in Presence and give it Svelte-style
+// in/out transitions. The transitions (fade, fly, scale, blur, collapse) and the framework-free engine underneath
+// (springs, WAAPI playback, FLIP) are the @comwit/ui/motion subpath.
+export * from './presence'
+// One thing drawn in different places (a tab underline, a card and the panel it opens into): what Motion calls
+// layoutId. LayoutScope keeps the ids of one part of the tree to itself.
+export * from './layout-id'
+export type { Transition, TransitionConfig } from './motion/transition'
+export type { LayoutMode } from './motion/layout'
 
 // Custom headless component primitives (not provided by Radix); single components are exported directly.
 export * from './input' // Input (bare, IME-safe; equivalent to InputBase).

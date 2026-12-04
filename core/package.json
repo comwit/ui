@@ -41,6 +41,11 @@
       "types": "./dist/icons/catalog.d.ts",
       "import": "./dist/icons/catalog.js",
       "require": "./dist/icons/catalog.cjs"
+    },
+    "./motion": {
+      "types": "./dist/motion/index.d.ts",
+      "import": "./dist/motion/index.js",
+      "require": "./dist/motion/index.cjs"
     }
   },
   "files": [

@@ -1,6 +1,7 @@
+import { FRAME_MS } from '../motion/simulate'
+import { springConstants, springStep } from '../motion/spring'
 import type { IconMotion, IconPose } from './types'
 
-const FRAME_MS = 1000 / 60
 const LIMIT_MS = 2000
 const REST_DELTA = 0.003
 const REST_SPEED = 0.03
@@ -15,15 +16,15 @@ export interface BakedMotion {
 const round = (value: number) => Math.round(value * 1000) / 1000
 
 /**
- * Progress of one part over time. The spring is integrated per frame (semi-implicit Euler, as in
- * @comwit/ui's presence springs and ssgoi), so a new target inherits the current velocity: a part
- * pushed forward and released swings back through rest and settles instead of stopping dead.
+ * Progress of one part over time. The spring is integrated per frame by the motion engine's integrator
+ * (../motion/spring), so a new target inherits the current velocity: a part pushed forward and released
+ * swings back through rest and settles instead of stopping dead.
  */
 export function simulate({ steps, spring }: IconMotion): { time: number; progress: number }[] {
-  const seconds = Math.max(spring.duration, 10) / 1000
-  const bounce = Math.min(Math.max(spring.bounce, 0), 0.95)
-  const stiffness = ((2 * Math.PI) / seconds) ** 2
-  const damping = (4 * Math.PI * (1 - bounce)) / seconds
+  const constants = springConstants({
+    duration: Math.max(spring.duration, 10) / 1000,
+    bounce: Math.min(Math.max(spring.bounce, 0), 0.95),
+  })
   const h = FRAME_MS / 1000
   const samples: { time: number; progress: number }[] = []
   let progress = 0
@@ -48,7 +49,7 @@ export function simulate({ steps, spring }: IconMotion): { time: number; progres
       samples.push({ time: time + FRAME_MS, progress: target })
       return samples
     }
-    velocity += h * (stiffness * (target - progress) - damping * velocity)
+    velocity = springStep(constants, h, progress, velocity, target)
     progress += h * velocity
   }
 }

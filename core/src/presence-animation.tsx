@@ -16,11 +16,11 @@
  *   })
  *   <Popover.Content asChild><div ref={ref}>…</div></Popover.Content>
  *
- * - Sample spring progress at 60fps and pass the samples as keyframes; the compositor handles playback.
- * - On a direction change, read the current frame's position and velocity and resample toward the opposite target.
- *   Continuous velocity prevents hesitation when reopening during exit.
- * - WAAPI chooses the start time (pending play), beginning when the first frame is actually painted. Transform and
- *   opacity run on the compositor, remaining smooth when the main thread is busy (for example, generating a lens map). No separate frame loop.
+ * - The spring is integrated and played by the motion engine (./motion): progress is sampled at 60fps into
+ *   keyframes and the compositor plays them, so motion stays smooth while the main thread is busy (for example,
+ *   generating a lens map). No separate frame loop.
+ * - On a direction change, the current position and velocity are sampled and the spring is simulated again toward
+ *   the opposite target. Continuous velocity prevents hesitation when reopening during exit.
  * - Keep the final appearance with fill: both; place the part using individual properties such as translate.
  * - Consumers (templates) own styles and spring values; this engine supplies neither.
  */
@@ -28,29 +28,27 @@
 import * as React from 'react'
 
 import { usePresenceExit } from './internal/presence'
-import {
-  sampleSpring,
-  simulateSpring,
-  type SpringConfig,
-  type SpringFrame,
-} from './internal/spring'
 import { useLayoutEffect } from './internal/use-layout-effect'
+import { animate, canAnimate, type MotionAnimation } from './motion/animate'
+import { toIntegrator, type Integrator, type Physics } from './motion/physics'
+import type { SpringConfig } from './motion/spring'
 
 interface PresenceAnimationOptions {
   /** Style at progress t (0 = closed, 1 = open). A bouncing spring may briefly push t above 1. */
   style: (t: number) => Keyframe
-  /** Enter spring. Defaults to { duration: 0.28 }. */
-  enter?: SpringConfig
-  /** Exit spring. Defaults to { duration: 0.2 }. */
-  exit?: SpringConfig
+  /**
+   * Enter physics: spring settings, or an integrator from @comwit/ui/motion (spring(), doubleSpring(),
+   * inertia()). Defaults to { duration: 0.28 }.
+   */
+  enter?: Physics
+  /** Exit physics, as `enter`. Defaults to { duration: 0.2 }. */
+  exit?: Physics
   /** Called just before the part disappears after exit settles (for example, overlay-kit unmount). */
   onExitComplete?: () => void
 }
 
-const ENTER: SpringConfig = { duration: 0.28 }
-const EXIT: SpringConfig = { duration: 0.2 }
-
-type Run = { animation: Animation; frames: SpringFrame[] }
+const ENTER: Physics = { duration: 0.28 }
+const EXIT: Physics = { duration: 0.2 }
 
 function usePresenceAnimation<T extends Element = HTMLElement>(
   options: PresenceAnimationOptions
@@ -61,7 +59,7 @@ function usePresenceAnimation<T extends Element = HTMLElement>(
   optionsRef.current = options
   const exitRef = React.useRef(onExitComplete)
   exitRef.current = onExitComplete
-  const runRef = React.useRef<Run | null>(null)
+  const runRef = React.useRef<MotionAnimation | null>(null)
 
   // Start during layout so the closed appearance is applied before the first paint, avoiding a flash.
   useLayoutEffect(() => {
@@ -69,37 +67,33 @@ function usePresenceAnimation<T extends Element = HTMLElement>(
       optionsRef.current.onExitComplete?.()
       exitRef.current()
     }
-    if (!node || typeof node.animate !== 'function') {
+    if (!node || !canAnimate(node)) {
       if (node && !present) finishExit()
       return
     }
     const { style, enter = ENTER, exit = EXIT } = optionsRef.current
-    const target = present ? 1 : 0
 
     // Current progress and velocity: begin closed on first entry, or continue from the active animation.
     const previous = runRef.current
-    let from = { position: 0, velocity: 0 }
-    if (previous) {
-      from = sampleSpring(previous.frames, Number(previous.animation.currentTime ?? 0))
-      previous.animation.cancel()
-    }
+    const from = previous?.sample() ?? { position: [0], velocity: [0] }
+    previous?.cancel()
 
-    const frames = simulateSpring(present ? enter : exit, from.position, target, from.velocity)
-    const total = frames[frames.length - 1]!.time
-    const keyframes = frames.map((frame) => ({
-      ...style(frame.position),
-      offset: frame.time / total,
-    }))
-    const animation = node.animate(keyframes, { duration: total, easing: 'linear', fill: 'both' })
-    runRef.current = { animation, frames }
+    const animation = animate(node, {
+      physics: toIntegrator(present ? enter : exit),
+      from: from.position,
+      to: [present ? 1 : 0],
+      velocity: from.velocity,
+      // Reversing mid-flight: the current pose is already on screen, so do not show it for a second frame.
+      advance: !!previous,
+      frame: ([t = 0]) => style(t),
+    })
+    runRef.current = animation
 
     if (!present) {
-      animation.finished.then(
-        () => {
-          if (runRef.current?.animation === animation) finishExit()
-        },
-        () => {} // Canceled because the part reopened; the new playback takes over.
-      )
+      // Resolves false when the part reopened first; the new playback takes over.
+      void animation.finished.then((settled) => {
+        if (settled && runRef.current === animation) finishExit()
+      })
     }
   }, [node, present])
 
@@ -107,4 +101,4 @@ function usePresenceAnimation<T extends Element = HTMLElement>(
 }
 
 export { usePresenceAnimation }
-export type { PresenceAnimationOptions, SpringConfig }
+export type { Integrator, Physics, PresenceAnimationOptions, SpringConfig }

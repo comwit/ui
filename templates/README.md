@@ -180,6 +180,7 @@ The same groups as the documentation gallery, with specialized Comwit experience
 - **Selection:** segmented-control, chip, checkbox, radio-group, pager.
 - **Forms and data:** text-field, autocomplete, select, form, data-table, editor.
 - **Basics:** button, badge, input, input-group, textarea, label, switch, tabs, accordion, collapsible, dialog, sheet, card, table, avatar, separator, skeleton, pagination.
+- **Motion:** presence (`Presence`: enter, exit and layout transitions for lists, grids and conditional content, with `fade`, `pop`, `rise`, `blur`, `collapse` presets. Leaving children stay mounted and turn around with their state when their key returns, and the container's size follows its children).
 
 Shared helpers: `lib/utils` (token-aware `cn`), `lib/interaction` (focusRing and related classes), and `lib/popup` (overlay-kit wrapper).
 

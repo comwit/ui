@@ -77,7 +77,9 @@ Skip overlapping concepts: combobox maps to autocomplete, field to text-field, a
 
 ## Follow-ups
 
-- [ ] Overlay spring timings in `lib/overlay-motion.tsx` are separate from `--duration-*`; decide whether to expose a shared timing contract. This supersedes the older framer-motion timing note.
+- [ ] Overlay spring timings in `lib/overlay-motion.tsx` and the Presence presets in `components/ui/presence.tsx` are separate from `--duration-*`; decide whether to expose a shared timing contract. This supersedes the older framer-motion timing note. No package depends on framer-motion or motion.
+- [ ] Presence: verify in Firefox, under CSS `zoom` and in right-to-left layouts (checked in Chromium and WebKit), and correct text and radius distortion under `layout="size"`.
+- [ ] `core/src/motion` is ready to move into a shared package; decide whether ssgoi and Comwit UI should share it.
 - [ ] Three decorative `opacity-50` uses (select/autocomplete chevrons and calendar navigation) are muted appearance rather than disabled state, so they do not use `--state-*`. Add `--state-muted` if needed.
 - [ ] Historical shadcn `dark:` variants (four in tabs, three in badge) use alpha literals such as `dark:bg-input/30`; they now follow the correct `.dark` switch but could use tokens.
 - [ ] The Comwit realignment is a breaking change: chip variant/tone names, TextField props, ramp removal, and 2px focus rings require a 0.x bump and migration notes.
