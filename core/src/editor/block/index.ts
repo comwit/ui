@@ -1,5 +1,5 @@
 // @comwit/ui/editor/block — block (Notion-style) markdown editor engine. Imports its optional peers
-// @milkdown/crepe and @milkdown/kit; templates add the theme CSS.
+// @milkdown/crepe, @milkdown/kit, @codemirror/language and @lezer/highlight; templates add the theme CSS.
 
 export { useBlockEditor } from './use-block-editor'
 export type {

@@ -47,6 +47,9 @@ importers:
       '@types/react-dom':
         specifier: ^19.2.3
         version: 19.3.0(@types/react@19.3.0)
+      rehype-highlight:
+        specifier: ^7.0.2
+        version: 7.0.2
       storybook:
         specifier: ^9.1.6
         version: 9.1.20(@testing-library/dom@10.4.2)(prettier@3.9.9)(vite@7.3.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.32.0))
@@ -138,6 +141,12 @@ importers:
         specifier: ^4.18.15
         version: 4.18.15(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
     devDependencies:
+      '@codemirror/language':
+        specifier: ^6.13.1
+        version: 6.13.1
+      '@lezer/highlight':
+        specifier: ^1.2.5
+        version: 1.2.5
       '@milkdown/crepe':
         specifier: ^7.23.1
         version: 7.23.1(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.0)(typescript@5.9.3)
@@ -228,9 +237,15 @@ importers:
 
   templates:
     dependencies:
+      '@codemirror/language':
+        specifier: ^6.13.1
+        version: 6.13.1
       '@comwit/ui':
         specifier: workspace:*
         version: link:../core
+      '@lezer/highlight':
+        specifier: ^1.2.5
+        version: 1.2.5
       '@milkdown/crepe':
         specifier: ^7.23.1
         version: 7.23.1(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.0)(typescript@5.9.3)

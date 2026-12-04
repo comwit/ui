@@ -34,7 +34,10 @@ export interface EditorCommonProps {
   draftKey?: string
   /** Uploads a pasted, dropped or picked image. Without it images are inserted by URL. */
   onImageUpload?: (file: File) => Promise<ImageUploadResult>
-  /** Called when an image upload fails; the pending image is removed. */
+  /**
+   * Called when an image upload fails. The Tiptap editors remove the pending image; the block editor keeps it
+   * as an error card with retry and remove.
+   */
   onImageUploadError?: (error: unknown, file: File) => void
   placeholder?: string
   editable?: boolean

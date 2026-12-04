@@ -8,6 +8,7 @@ import { insert } from '@milkdown/kit/utils'
 
 import { attachmentAccept } from '../file-meta'
 import { pickFiles } from '../pick-files'
+import { lightCodeTheme } from './code-theme'
 import { FILE_NODE } from './file-schema'
 import { imageIconSvg, paperclipIconSvg } from './icons'
 import { IMAGE_NODE } from './image-schema'
@@ -48,7 +49,7 @@ export interface BlockEngineOptions {
   attributes: Record<string, string>
   /** Read whenever the "/" menu builds its items. */
   slashItems: () => ((defaults: SlashItem[]) => SlashItem[]) | undefined
-  /** Keep the engine's dark code theme instead of the light default (for a dark page). */
+  /** Keep the engine's dark code theme instead of the light token theme (for a dark page). */
   darkCode?: boolean
 }
 
@@ -175,8 +176,8 @@ export function createBlockEngine(options: BlockEngineOptions): Crepe {
     },
     featureConfigs: {
       [Crepe.Feature.CodeMirror]: {
-        // The default theme is dark; a light page uses the editor's light default highlighting instead.
-        ...(options.darkCode ? {} : { theme: [] }),
+        // The engine's default theme is dark (One Dark); a light page highlights with the kit tokens instead.
+        ...(options.darkCode ? {} : { theme: lightCodeTheme }),
         searchPlaceholder: labels.codeBlock.searchLanguage,
         noResultText: labels.codeBlock.noResult,
         copyText: labels.codeBlock.copy,

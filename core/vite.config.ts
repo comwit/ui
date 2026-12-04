@@ -9,11 +9,12 @@ import dts from 'vite-plugin-dts'
 // The accordion/dialog/select/etc. engine is now our own ported code (no
 // external dep), react-aria/react-stately still power text-field/autocomplete,
 // and @floating-ui/react-dom is a real dependency used by our ported popper.
-// react-virtuoso powers Chat.List the same way. The markdown editor engines (@tiptap/*, @milkdown/*) and
-// the viewer (react-markdown, remark-*, rehype-*) are optional peers used only by their own subpaths;
+// react-virtuoso powers Chat.List the same way. The markdown editor engines (@tiptap/*, @milkdown/*, and
+// @codemirror/* + @lezer/* for the block editor's code theme, shared with Crepe's own CodeMirror) and the
+// viewer (react-markdown, remark-*, rehype-*) are optional peers used only by their own subpaths;
 // diff-match-patch backs the save controller in @comwit/ui/editor. None of them is bundled.
 const external =
-  /^react($|\/)|^react-dom($|\/)|^@floating-ui\/|^react-aria($|\/)|^react-stately($|\/)|^@react-aria\/|^@tiptap\/|^@milkdown\/|^react-markdown($|\/)|^remark-|^rehype-|^diff-match-patch($|\/)|^react-virtuoso($|\/)/
+  /^react($|\/)|^react-dom($|\/)|^@floating-ui\/|^react-aria($|\/)|^react-stately($|\/)|^@react-aria\/|^@tiptap\/|^@milkdown\/|^@codemirror\/|^@lezer\/|^react-markdown($|\/)|^remark-|^rehype-|^diff-match-patch($|\/)|^react-virtuoso($|\/)/
 
 // The package is `"type": "module"`, so its `.d.ts` files are ES modules. Under `moduleResolution`
 // node16/nodenext TypeScript resolves a relative specifier in them only when it names the file, so

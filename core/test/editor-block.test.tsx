@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { act, cleanup, render, waitFor } from '@testing-library/react'
 import type { Crepe } from '@milkdown/crepe'
+import { codeBlockConfig } from '@milkdown/kit/component/code-block'
 import { editorViewCtx } from '@milkdown/kit/core'
 import { TextSelection } from '@milkdown/kit/prose/state'
 import type { EditorView } from '@milkdown/kit/prose/view'
@@ -16,6 +17,7 @@ import type {
   SlashItem,
   UseBlockEditorOptions,
 } from '../src/editor/block'
+import { lightCodeTheme } from '../src/editor/block/code-theme'
 import { buildSlashMenu, createBlockEngine, resolveFeatures } from '../src/editor/block/engine'
 import { createBlockRuntime } from '../src/editor/block/runtime'
 
@@ -88,10 +90,11 @@ afterEach(() => cleanup())
 
 // ── Markdown round trip through the engine ─────────────────────────────────
 
-async function engine(markdown: string) {
+async function engine(markdown: string, options: { darkCode?: boolean } = {}) {
   const root = document.createElement('div')
   document.body.appendChild(root)
   const crepe = createBlockEngine({
+    ...options,
     root,
     defaultValue: markdown,
     runtime: createBlockRuntime({ labels: () => labels }),
@@ -183,6 +186,23 @@ describe('block markdown round trip', () => {
       e.view.state.tr.insert(e.view.state.doc.content.size, type.create({ uploadKey: 'k' }))
     )
     expect(e.markdown()).toBe('before')
+    await e.destroy()
+  })
+})
+
+describe('code block theme', () => {
+  const extensions = (e: Awaited<ReturnType<typeof engine>>) =>
+    e.crepe.editor.action((ctx) => ctx.get(codeBlockConfig.key).extensions)
+
+  it('highlights with the kit token theme on a light page', async () => {
+    const e = await engine('```ts\nconst a = 1\n```')
+    expect(extensions(e)).toContain(lightCodeTheme)
+    await e.destroy()
+  })
+
+  it("keeps the engine's dark theme on a dark page", async () => {
+    const e = await engine('```ts\nconst a = 1\n```', { darkCode: true })
+    expect(extensions(e)).not.toContain(lightCodeTheme)
     await e.destroy()
   })
 })

@@ -54,14 +54,14 @@ Skip overlapping concepts: combobox maps to autocomplete, field to text-field, a
 - [x] Chat: compound header/messages/composer, react-virtuoso virtualization, messenger bottom-following and assistant own-message anchoring/streaming modes.
 - [x] Move behavior into primitives and leave templates with styling: app-bar, bottom-nav, drag-scroller, pull-to-refresh, chat, glass lenses, scroll-chrome, and use-mobile now expose core state through `data-*`. Apply this rule to new components too.
 
-| Component    | Direction | Notes                                                                                    |
-| ------------ | --------- | ---------------------------------------------------------------------------------------- |
-| autocomplete | Keep      | Name finalized; equivalent role to shadcn combobox.                                      |
-| chip         | Primary   | Prioritize over badge.                                                                   |
-| text-field   | Keep      | One fixed-label Comwit style; remove MUI floating/notched variants.                      |
-| editor       | Keep      | Markdown in/out: toolbar-editor, markdown-editor (Tiptap), block-editor (Crepe) planned. |
-| month-picker | Keep      |                                                                                          |
-| time-picker  | Keep      |                                                                                          |
+| Component    | Direction | Notes                                                                                                                       |
+| ------------ | --------- | --------------------------------------------------------------------------------------------------------------------------- |
+| autocomplete | Keep      | Name finalized; equivalent role to shadcn combobox.                                                                         |
+| chip         | Primary   | Prioritize over badge.                                                                                                      |
+| text-field   | Keep      | One fixed-label Comwit style; remove MUI floating/notched variants.                                                         |
+| editor       | Keep      | Markdown in/out: toolbar-editor, markdown-editor (Tiptap), block-editor (Milkdown Crepe), markdown-viewer (react-markdown). |
+| month-picker | Keep      |                                                                                                                             |
+| time-picker  | Keep      |                                                                                                                             |
 
 ## Documentation: initial implementation complete
 
