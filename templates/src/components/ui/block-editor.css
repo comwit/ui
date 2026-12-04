@@ -1,0 +1,681 @@
+/*
+ * BlockEditor theme. block-editor.tsx imports it after the engine's structural CSS
+ * (@milkdown/crepe/theme/common/style.css) and does not use the engine's color themes: every color, font and
+ * radius below comes from the design tokens in globals.css, so light and dark mode follow the .dark switch.
+ *
+ * The body typography mirrors markdownBody (lib/markdown-styles.ts), so a document reads the same in BlockEditor,
+ * the other editors and the markdown viewer. The engine's CSS is unlayered, which is why these rules are plain CSS
+ * scoped by [data-slot='block-editor'] rather than Tailwind classes. Keep both in sync when retheming.
+ * Font sizes use the type-scale tokens with their globals.css values as fallbacks.
+ */
+
+/* ── Engine variables → tokens ─────────────────────────────────────────── */
+[data-slot='block-editor'] .milkdown {
+  --crepe-color-background: var(--background);
+  --crepe-color-on-background: var(--foreground);
+  --crepe-color-surface: var(--popover);
+  --crepe-color-surface-low: var(--muted);
+  --crepe-color-on-surface: var(--popover-foreground);
+  --crepe-color-on-surface-variant: var(--muted-foreground);
+  --crepe-color-outline: var(--subtle-foreground);
+  --crepe-color-primary: var(--primary);
+  --crepe-color-secondary: var(--secondary);
+  --crepe-color-on-secondary: var(--secondary-foreground);
+  --crepe-color-inverse: var(--foreground);
+  --crepe-color-on-inverse: var(--background);
+  --crepe-color-inline-code: var(--foreground);
+  --crepe-color-error: var(--destructive);
+  --crepe-color-hover: var(--accent);
+  --crepe-color-selected: var(--selected);
+  --crepe-color-inline-area: var(--muted);
+  --crepe-font-title: var(--display-font, var(--font-sans, system-ui, sans-serif));
+  --crepe-font-default: var(--font-sans, system-ui, sans-serif);
+  --crepe-font-code: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  --crepe-base-font-size: var(--text-body, calc(15px * var(--text-scale, 1)));
+  --crepe-shadow-1: var(--shadow-card);
+  --crepe-shadow-2: var(--shadow-card-hover);
+
+  --block-radius: calc(var(--radius) * var(--radius-scale, 1));
+  --block-card-radius: calc(var(--card-radius) * var(--radius-scale, 1));
+  --block-label-size: var(--text-label, calc(14px * var(--text-scale, 1)));
+  --block-small-size: var(--text-body-sm, calc(13px * var(--text-scale, 1)));
+
+  background: transparent;
+  color: var(--foreground);
+  font-family: var(--crepe-font-default);
+  font-size: var(--crepe-base-font-size);
+  line-height: 1.6;
+  letter-spacing: calc(-0.012em * var(--tracking-scale, 1));
+  overflow-wrap: break-word;
+}
+
+/* ── Editable area ─────────────────────────────────────────────────────── */
+[data-slot='block-editor'] .milkdown .ProseMirror {
+  min-height: 15rem;
+  padding: 0.5rem 0.75rem;
+  outline: none;
+}
+
+/* Room on the left for the block handle (add block, drag) where a mouse can reach it. */
+@media (min-width: 640px) {
+  [data-slot='block-editor'][data-block-handle] .milkdown .ProseMirror {
+    padding-left: 3.75rem;
+  }
+}
+@media (max-width: 639px) {
+  [data-slot='block-editor'] .milkdown .milkdown-block-handle {
+    display: none;
+  }
+}
+
+[data-slot='block-editor'] .milkdown .ProseMirror ::selection {
+  background: color-mix(in srgb, var(--primary) 20%, transparent);
+}
+
+[data-slot='block-editor'] .milkdown .crepe-placeholder::before {
+  color: var(--subtle-foreground);
+}
+
+/* ── Block flow and typography (markdownBody) ──────────────────────────── */
+[data-slot='block-editor'] .milkdown .ProseMirror p {
+  padding: 0;
+  font-size: 1em;
+  line-height: 1.6;
+}
+
+[data-slot='block-editor'] .milkdown .ProseMirror > * + * {
+  margin-top: 0.75rem;
+}
+[data-slot='block-editor'] .milkdown .ProseMirror > * + :is(h1, h2, h3) {
+  margin-top: 1.5rem;
+}
+
+[data-slot='block-editor'] .milkdown .ProseMirror :is(h1, h2, h3, h4, h5, h6) {
+  margin-top: 0;
+  padding: 0;
+  color: var(--foreground);
+  font-family: var(--crepe-font-title);
+}
+[data-slot='block-editor'] .milkdown .ProseMirror h1 {
+  font-size: var(--text-display-sm, calc(22px * var(--text-scale, 1)));
+  line-height: 1.27;
+  font-weight: var(--weight-bold, 700);
+  letter-spacing: calc(-0.024em * var(--tracking-scale, 1));
+}
+[data-slot='block-editor'] .milkdown .ProseMirror h2 {
+  font-size: var(--text-title-lg, calc(18px * var(--text-scale, 1)));
+  line-height: 1.33;
+  font-weight: var(--weight-semibold, 600);
+  letter-spacing: calc(-0.022em * var(--tracking-scale, 1));
+}
+[data-slot='block-editor'] .milkdown .ProseMirror h3 {
+  font-size: var(--text-title-md, calc(16px * var(--text-scale, 1)));
+  line-height: 1.38;
+  font-weight: var(--weight-semibold, 600);
+  letter-spacing: calc(-0.02em * var(--tracking-scale, 1));
+}
+/* markdownBody leaves h4–h6 at body size; the editor keeps them recognizable with weight. */
+[data-slot='block-editor'] .milkdown .ProseMirror :is(h4, h5, h6) {
+  font-size: 1em;
+  line-height: 1.6;
+  font-weight: var(--weight-semibold, 600);
+}
+[data-slot='block-editor'] .milkdown .ProseMirror h6 {
+  color: var(--soft-foreground);
+}
+
+[data-slot='block-editor'] .milkdown .ProseMirror blockquote {
+  margin: 0;
+  padding: 0 0 0 1rem;
+  border-left: 2px solid var(--primary);
+  color: var(--soft-foreground);
+}
+[data-slot='block-editor'] .milkdown .ProseMirror blockquote::before {
+  content: none;
+}
+[data-slot='block-editor'] .milkdown .ProseMirror blockquote > * + * {
+  margin-top: 0.5rem;
+}
+
+[data-slot='block-editor'] .milkdown .ProseMirror a:not([data-slot='editor-file-card']) {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  transition: color var(--duration-fast, 150ms) ease;
+}
+[data-slot='block-editor'] .milkdown .ProseMirror a:not([data-slot='editor-file-card']):hover {
+  color: var(--primary-strong);
+}
+
+[data-slot='block-editor'] .milkdown .ProseMirror :not(pre) > code {
+  display: inline;
+  padding: 0.125rem 0.25rem;
+  border-radius: calc(2px * var(--radius-scale, 1));
+  background: var(--muted);
+  color: inherit;
+  font-family: var(--crepe-font-code);
+  font-size: 0.9em;
+  line-height: inherit;
+}
+
+/* Plain code blocks (without the codeBlock feature). */
+[data-slot='block-editor'] .milkdown .ProseMirror pre {
+  overflow-x: auto;
+  padding: 0.75rem 1rem;
+  border-radius: var(--block-radius);
+  background: var(--muted);
+  font-size: var(--block-small-size);
+}
+[data-slot='block-editor'] .milkdown .ProseMirror pre code {
+  font-family: var(--crepe-font-code);
+}
+
+[data-slot='block-editor'] .milkdown .ProseMirror img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--block-radius);
+}
+
+[data-slot='block-editor'] .milkdown .ProseMirror hr {
+  height: auto;
+  margin: 0.75rem 0;
+  padding: 0;
+  border: none;
+  border-top: 1px solid var(--border);
+  background: none;
+}
+[data-slot='block-editor'] .milkdown .ProseMirror hr.ProseMirror-selectednode {
+  border-top-color: var(--ring);
+}
+[data-slot='block-editor'] .milkdown .ProseMirror hr.ProseMirror-selectednode::before {
+  content: none;
+}
+
+/* Lists: the engine draws each item as label + content; spacing follows markdownBody. */
+[data-slot='block-editor'] .milkdown .milkdown-list-item-block + .milkdown-list-item-block {
+  margin-top: 0.25rem;
+}
+[data-slot='block-editor'] .milkdown .milkdown-list-item-block li {
+  gap: 0.25rem;
+}
+[data-slot='block-editor'] .milkdown .milkdown-list-item-block .children > * + * {
+  margin-top: 0.25rem;
+}
+[data-slot='block-editor'] .milkdown .milkdown-list-item-block li .label-wrapper {
+  width: 1.25rem;
+  height: 1.6em;
+  color: var(--muted-foreground);
+}
+[data-slot='block-editor'] .milkdown .milkdown-list-item-block li .label-wrapper .label {
+  height: auto;
+  width: auto;
+  padding: 0;
+}
+[data-slot='block-editor'] .milkdown .milkdown-list-item-block li .label-wrapper svg {
+  fill: var(--muted-foreground);
+}
+
+/* Checklist: a rounded checkbox in place of the engine's icons. */
+[data-slot='block-editor'] .milkdown .milkdown-list-item-block .label:is(.checked, .unchecked) svg {
+  display: none;
+}
+[data-slot='block-editor']
+  .milkdown
+  .milkdown-list-item-block
+  .label:is(.checked, .unchecked)::before {
+  content: '';
+  display: block;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--input);
+  border-radius: calc(5px * var(--radius-scale, 1));
+  background: var(--background);
+  transition:
+    background var(--duration-fast, 150ms) ease,
+    border-color var(--duration-fast, 150ms) ease;
+}
+[data-slot='block-editor'] .milkdown .milkdown-list-item-block .label.unchecked:hover::before {
+  border-color: var(--primary);
+}
+[data-slot='block-editor'] .milkdown .milkdown-list-item-block .label.checked::before {
+  border-color: var(--primary);
+  background-color: var(--primary);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpolyline points='4,10.5 8.5,15 16,5.5' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 13px;
+}
+/* Done items: muted and struck through. */
+[data-slot='block-editor']
+  .milkdown
+  .milkdown-list-item-block
+  .list-item[data-checked='true']
+  > .children {
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+}
+
+/* Tables (markdownBody look; the engine adds row/column handles). */
+[data-slot='block-editor'] .milkdown .milkdown-table-block table {
+  font-size: var(--block-small-size);
+}
+[data-slot='block-editor'] .milkdown .milkdown-table-block :is(th, td) {
+  border: 1px solid var(--border);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+}
+[data-slot='block-editor'] .milkdown .milkdown-table-block th {
+  background: var(--muted);
+  font-weight: var(--weight-semibold, 600);
+}
+
+/* ── Code blocks ───────────────────────────────────────────────────────── */
+[data-slot='block-editor'] .milkdown .milkdown-code-block {
+  margin: 0;
+  padding: 8px 16px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--block-radius);
+  background: var(--muted);
+}
+[data-slot='block-editor'] .milkdown .milkdown-code-block.selected {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+[data-slot='block-editor'] .milkdown .milkdown-code-block :is(.cm-editor, .cm-gutters) {
+  background: transparent;
+  font-family: var(--crepe-font-code);
+  font-size: var(--block-small-size);
+  line-height: 1.6;
+}
+[data-slot='block-editor'] .milkdown .milkdown-code-block .cm-gutters {
+  border-right: 1px solid var(--border);
+  padding-right: 4px;
+  color: var(--subtle-foreground);
+}
+[data-slot='block-editor'] .milkdown .milkdown-code-block .cm-activeLineGutter {
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  color: var(--primary-strong);
+}
+[data-slot='block-editor'] .milkdown .milkdown-code-block .cm-activeLine {
+  background: color-mix(in srgb, var(--primary) 5%, transparent);
+}
+[data-slot='block-editor'] .milkdown .milkdown-code-block .cm-content {
+  caret-color: var(--primary);
+  color: var(--foreground);
+}
+[data-slot='block-editor'] .milkdown .milkdown-code-block :is(.cm-cursor, .cm-dropCursor) {
+  border-left-color: var(--primary);
+}
+[data-slot='block-editor'] .milkdown .milkdown-code-block .cm-selectionBackground,
+[data-slot='block-editor'] .milkdown .milkdown-code-block .cm-content ::selection {
+  background: color-mix(in srgb, var(--primary) 18%, transparent) !important;
+}
+
+/* ── Floating UI: slash menu, formatting bubble, link tooltip, block handle ── */
+[data-slot='block-editor']
+  .milkdown
+  :is(.milkdown-slash-menu, .milkdown-toolbar, .link-preview, .link-edit) {
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card-hover);
+  color: var(--popover-foreground);
+}
+[data-slot='block-editor'] .milkdown .milkdown-slash-menu {
+  z-index: var(--z-dropdown, 1200);
+  border-radius: var(--block-card-radius);
+}
+[data-slot='block-editor'] .milkdown .milkdown-slash-menu .menu-groups .menu-group li {
+  border-radius: var(--block-radius);
+}
+[data-slot='block-editor'] .milkdown .milkdown-slash-menu .menu-groups .menu-group li svg {
+  color: var(--muted-foreground);
+  fill: var(--muted-foreground);
+}
+[data-slot='block-editor']
+  .milkdown
+  .milkdown-slash-menu
+  :is(.menu-group h6, .menu-group li > span, .tab-group li) {
+  font-size: var(--block-label-size);
+}
+[data-slot='block-editor'] .milkdown .milkdown-toolbar {
+  border-radius: var(--block-radius);
+}
+[data-slot='block-editor'] .milkdown .milkdown-toolbar .toolbar-item.active svg {
+  fill: var(--primary);
+}
+[data-slot='block-editor'] .milkdown .milkdown-block-handle .operation-item {
+  width: 24px;
+  height: 24px;
+  padding: 2px;
+  border-radius: calc(6px * var(--radius-scale, 1));
+}
+[data-slot='block-editor'] .milkdown .milkdown-block-handle .operation-item svg {
+  width: 20px;
+  height: 20px;
+  fill: var(--subtle-foreground);
+}
+
+/* ── Image block ───────────────────────────────────────────────────────── */
+[data-slot='block-editor'] [data-slot='editor-image'] {
+  text-align: center;
+  user-select: none;
+}
+
+/* Uploading: a quiet skeleton with a soft shimmer, no text. */
+[data-slot='block-editor'] [data-slot='editor-image-skeleton'] {
+  position: relative;
+  display: inline-block;
+  width: min(100%, 320px);
+  max-width: 100%;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  border-radius: var(--block-radius);
+  background: var(--skeleton);
+}
+[data-slot='block-editor'] [data-slot='editor-image-skeleton']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--foreground) 5%, transparent),
+    transparent
+  );
+  animation: block-editor-shimmer 1.3s ease-in-out infinite;
+}
+
+/* Ready: centered image, resize handle on the right edge. */
+[data-slot='block-editor'] [data-slot='editor-image-figure'] {
+  display: inline-block;
+  max-width: 100%;
+}
+[data-slot='block-editor'] [data-slot='editor-image-frame'] {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  margin: 0 auto;
+}
+[data-slot='block-editor'] .milkdown .ProseMirror [data-slot='editor-image-img'] {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--block-radius);
+}
+[data-slot='block-editor'] [data-slot='editor-image-handle'] {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  width: 6px;
+  height: 44px;
+  max-height: 60%;
+  transform: translateY(-50%);
+  border: 1.5px solid color-mix(in srgb, var(--background) 90%, transparent);
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--foreground) 28%, transparent);
+  box-shadow: var(--elevation-raised, 0 1px 3px rgba(0, 0, 0, 0.25));
+  cursor: ew-resize;
+  opacity: 0;
+  transition: opacity var(--duration-fast, 150ms) ease;
+}
+[data-slot='block-editor']
+  [data-slot='editor-image']:is(:hover, [data-selected])
+  [data-slot='editor-image-handle'] {
+  opacity: 1;
+}
+[data-slot='block-editor'] .ProseMirror[contenteditable='false'] [data-slot='editor-image-handle'] {
+  display: none;
+}
+[data-slot='block-editor']
+  [data-slot='editor-image'][data-selected]
+  [data-slot='editor-image-frame'] {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: var(--block-radius);
+}
+
+/* Caption: centered and muted; shown while selected or when it has text. */
+[data-slot='block-editor'] .milkdown [data-slot='editor-image-caption'] {
+  display: none;
+  width: 100%;
+  margin: 6px auto 0;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: var(--block-label-size);
+  text-align: center;
+}
+[data-slot='block-editor'] [data-slot='editor-image-caption']::placeholder {
+  color: var(--subtle-foreground);
+}
+[data-slot='block-editor']
+  [data-slot='editor-image'][data-selected]
+  [data-slot='editor-image-caption'],
+[data-slot='block-editor'] .milkdown [data-slot='editor-image-caption']:not(:placeholder-shown) {
+  display: block;
+}
+
+[data-slot='block-editor'] [data-slot='editor-image-error'] {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 20px;
+  border: 1px solid var(--destructive-border);
+  border-radius: var(--block-radius);
+  background: var(--destructive-surface);
+}
+[data-slot='block-editor'] [data-slot='editor-image-error-text'] {
+  color: var(--destructive-surface-foreground);
+  font-size: var(--block-label-size);
+}
+[data-slot='block-editor'] [data-slot='editor-image-error-actions'] {
+  display: flex;
+  gap: 4px;
+}
+
+@keyframes block-editor-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* ── File block ────────────────────────────────────────────────────────── */
+[data-slot='block-editor'] [data-slot='editor-file'] {
+  display: flex;
+  align-items: flex-start;
+  max-width: 100%;
+  user-select: none;
+}
+[data-slot='block-editor'] :is([data-slot='editor-file-card'], [data-slot='editor-file-pending']) {
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  min-width: min(18rem, 100%);
+  max-width: min(36rem, 100%);
+  padding: 8px 10px;
+  border-radius: var(--block-radius);
+  background: var(--muted);
+}
+[data-slot='block-editor'] .milkdown .ProseMirror [data-slot='editor-file-card'] {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background var(--duration-fast, 150ms) ease,
+    box-shadow var(--duration-fast, 150ms) ease;
+}
+[data-slot='block-editor'] .milkdown .ProseMirror [data-slot='editor-file-card']:hover {
+  background: var(--accent);
+}
+[data-slot='block-editor']
+  [data-slot='editor-file'][data-selected]
+  :is([data-slot='editor-file-card'], [data-slot='editor-file-pending']) {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 35%, transparent);
+}
+[data-slot='block-editor']
+  [data-slot='editor-file'][data-state='error']
+  [data-slot='editor-file-pending'] {
+  background: var(--destructive-surface);
+}
+
+/* Type badge: tone from the extension (fileBadge in @comwit/ui/editor). */
+[data-slot='block-editor'] [data-slot='editor-file-badge'] {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 6px;
+  border-radius: calc(8px * var(--radius-scale, 1));
+  background: var(--ink-subtle);
+  color: var(--background);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+[data-slot='block-editor'] [data-slot='editor-file-badge'][data-tone='red'] {
+  background: var(--destructive);
+  color: var(--destructive-foreground);
+}
+[data-slot='block-editor'] [data-slot='editor-file-badge'][data-tone='blue'] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+[data-slot='block-editor'] [data-slot='editor-file-badge'][data-tone='green'] {
+  background: var(--success);
+  color: var(--success-foreground);
+}
+[data-slot='block-editor'] [data-slot='editor-file-badge'][data-tone='orange'] {
+  background: var(--warning);
+  color: var(--warning-foreground);
+}
+[data-slot='block-editor'] [data-slot='editor-file-badge'][data-tone='gray'] {
+  background: var(--muted-foreground);
+  color: var(--background);
+}
+
+[data-slot='block-editor'] [data-slot='editor-file-meta'] {
+  display: block;
+  flex: 1;
+  min-width: 0;
+}
+[data-slot='block-editor'] [data-slot='editor-file-name'] {
+  display: block;
+  overflow: hidden;
+  color: var(--foreground);
+  font-size: var(--block-label-size);
+  font-weight: var(--weight-semibold, 600);
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-slot='block-editor'] [data-slot='editor-file-sub'] {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted-foreground);
+  font-size: var(--block-label-size);
+  line-height: 1.35;
+}
+[data-slot='block-editor'] [data-slot='editor-file-action'] {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin-left: 2px;
+  border-radius: calc(8px * var(--radius-scale, 1));
+  color: var(--subtle-foreground);
+  transition:
+    color var(--duration-fast, 150ms) ease,
+    background var(--duration-fast, 150ms) ease;
+}
+[data-slot='block-editor'] [data-slot='editor-file-card']:hover [data-slot='editor-file-action'] {
+  background: color-mix(in srgb, var(--foreground) 5%, transparent);
+  color: var(--primary);
+}
+
+/* Uploading: an indeterminate bar, no percentage or text. */
+[data-slot='block-editor'] .milkdown [data-slot='editor-file-progress'] {
+  margin-top: 6px;
+}
+[data-slot='block-editor'] [data-slot='editor-file-bar'] {
+  position: relative;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+}
+[data-slot='block-editor'] [data-slot='editor-file-bar-fill'] {
+  width: 40%;
+  height: 100%;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--foreground) 18%, transparent);
+  animation: block-editor-indeterminate 1.1s ease-in-out infinite;
+}
+@keyframes block-editor-indeterminate {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(290%);
+  }
+}
+
+[data-slot='block-editor'] .milkdown [data-slot='editor-file-error'] {
+  margin-top: 1px;
+  color: var(--destructive-surface-foreground);
+  font-size: var(--block-label-size);
+}
+
+/* Buttons inside image and file blocks: cancel, remove, retry. */
+[data-slot='block-editor'] .milkdown [data-slot='editor-block-button'] {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border: none;
+  border-radius: calc(8px * var(--radius-scale, 1));
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: var(--block-label-size);
+  font-weight: var(--weight-semibold, 600);
+  cursor: pointer;
+  transition:
+    color var(--duration-fast, 150ms) ease,
+    background var(--duration-fast, 150ms) ease;
+}
+[data-slot='block-editor'] .milkdown [data-slot='editor-block-button']:hover {
+  background: color-mix(in srgb, var(--foreground) 5%, transparent);
+  color: var(--foreground);
+}
+[data-slot='block-editor'] .milkdown [data-slot='editor-block-button']:focus-visible {
+  outline: var(--focus-ring-width, 2px) solid var(--ring);
+  outline-offset: 1px;
+}
+[data-slot='block-editor'] .milkdown [data-slot='editor-block-button'][data-variant='text'] {
+  padding: 6px 8px;
+  color: var(--primary);
+}
+[data-slot='block-editor'] .milkdown [data-slot='editor-block-button'][data-variant='text']:hover {
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+  color: var(--primary-strong);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot='block-editor'] [data-slot='editor-image-skeleton']::after,
+  [data-slot='block-editor'] [data-slot='editor-file-bar-fill'] {
+    animation-duration: 3s;
+  }
+}

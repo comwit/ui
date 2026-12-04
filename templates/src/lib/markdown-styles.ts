@@ -2,6 +2,9 @@
  * Shared look of rendered markdown, used by the markdown editors and the markdown viewer so a document reads
  * the same while editing and when shown. Classes style descendants by tag (Tailwind arbitrary variants), so
  * any engine that outputs semantic HTML picks them up. Edit the tokens here to restyle every markdown body.
+ *
+ * BlockEditor is the exception: its engine ships unlayered CSS that would win over these utilities, so
+ * components/ui/block-editor.css repeats this typography as scoped CSS. Restyle both together.
  */
 
 /** Typography for a markdown body. Put it on the element that wraps the rendered blocks. */

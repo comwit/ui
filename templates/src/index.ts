@@ -65,3 +65,5 @@ export type { SheetApi } from './lib/popup'
 // Hooks now live in the @comwit/ui engine; re-export them for package-consumer compatibility.
 export { useMobile, useMobileDevice, ScrollChromeProvider, useScrollChrome } from '@comwit/ui'
 export type { UseMobileResult } from '@comwit/ui'
+export * from './components/ui/block-editor'
+export * from './components/ui/markdown-viewer'
