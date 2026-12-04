@@ -1,4 +1,5 @@
-import { resolve } from 'node:path'
+import { existsSync } from 'node:fs'
+import { dirname, relative, resolve } from 'node:path'
 
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
@@ -14,9 +15,42 @@ import dts from 'vite-plugin-dts'
 const external =
   /^react($|\/)|^react-dom($|\/)|^@floating-ui\/|^react-aria($|\/)|^react-stately($|\/)|^@react-aria\/|^@tiptap\/|^react-virtuoso($|\/)/
 
+// The package is `"type": "module"`, so its `.d.ts` files are ES modules. Under `moduleResolution`
+// node16/nodenext TypeScript resolves a relative specifier in them only when it names the file, so
+// the extensionless specifiers the source uses (`./button`) would drop those exports for such
+// consumers. Each emitted declaration mirrors a source file: look the specifier up in `src` and
+// write the `.js` path it stands for (`./button.js`, `./icons/index.js`).
+const srcDir = resolve(__dirname, 'src')
+const distDir = resolve(__dirname, 'dist')
+const relativeSpecifier = /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])(\.{1,2}(?:\/[^'"]*)?)\2/g
+
+function withExtension(specifier: string, declarationPath: string) {
+  if (/\.[cm]?js$/.test(specifier)) return specifier
+  const sourceDir = resolve(srcDir, relative(distDir, dirname(declarationPath)))
+  const target = resolve(sourceDir, specifier)
+  if (['.ts', '.tsx'].some((ext) => existsSync(target + ext))) return `${specifier}.js`
+  if (['.ts', '.tsx'].some((ext) => existsSync(resolve(target, `index${ext}`))))
+    return `${specifier.replace(/\/$/, '')}/index.js`
+  return specifier
+}
+
 export default defineConfig({
-  // Icon definitions are authoring helpers evaluated by scripts/generate-icons.mjs; their types are not public.
-  plugins: [react(), dts({ insertTypesEntry: true, exclude: ['src/icons/definitions/**'] })],
+  plugins: [
+    react(),
+    dts({
+      insertTypesEntry: true,
+      // Icon definitions are authoring helpers evaluated by scripts/generate-icons.mjs; their types are not public.
+      exclude: ['src/icons/definitions/**'],
+      beforeWriteFile: (filePath, content) => ({
+        filePath,
+        content: content.replace(
+          relativeSpecifier,
+          (_, lead: string, quote: string, specifier: string) =>
+            `${lead}${quote}${withExtension(specifier, filePath)}${quote}`
+        ),
+      }),
+    }),
+  ],
   build: {
     lib: {
       entry: {
