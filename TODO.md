@@ -54,14 +54,14 @@ Skip overlapping concepts: combobox maps to autocomplete, field to text-field, a
 - [x] Chat: compound header/messages/composer, react-virtuoso virtualization, messenger bottom-following and assistant own-message anchoring/streaming modes.
 - [x] Move behavior into primitives and leave templates with styling: app-bar, bottom-nav, drag-scroller, pull-to-refresh, chat, glass lenses, scroll-chrome, and use-mobile now expose core state through `data-*`. Apply this rule to new components too.
 
-| Component    | Direction | Notes                                                               |
-| ------------ | --------- | ------------------------------------------------------------------- |
-| autocomplete | Keep      | Name finalized; equivalent role to shadcn combobox.                 |
-| chip         | Primary   | Prioritize over badge.                                              |
-| text-field   | Keep      | One fixed-label Comwit style; remove MUI floating/notched variants. |
-| editor       | Keep      | tiptap rich text.                                                   |
-| month-picker | Keep      |                                                                     |
-| time-picker  | Keep      |                                                                     |
+| Component    | Direction | Notes                                                                                    |
+| ------------ | --------- | ---------------------------------------------------------------------------------------- |
+| autocomplete | Keep      | Name finalized; equivalent role to shadcn combobox.                                      |
+| chip         | Primary   | Prioritize over badge.                                                                   |
+| text-field   | Keep      | One fixed-label Comwit style; remove MUI floating/notched variants.                      |
+| editor       | Keep      | Markdown in/out: toolbar-editor, markdown-editor (Tiptap), block-editor (Crepe) planned. |
+| month-picker | Keep      |                                                                                          |
+| time-picker  | Keep      |                                                                                          |
 
 ## Documentation: initial implementation complete
 
@@ -84,7 +84,7 @@ Skip overlapping concepts: combobox maps to autocomplete, field to text-field, a
 - [ ] Historical shadcn `dark:` variants (four in tabs, three in badge) use alpha literals such as `dark:bg-input/30`; they now follow the correct `.dark` switch but could use tokens.
 - [ ] The Comwit realignment is a breaking change: chip variant/tone names, TextField props, ramp removal, and 2px focus rings require a 0.x bump and migration notes.
 - [ ] Autocomplete invalid state changes only the border, with no error-text slot; AutocompleteSection titles lack styling.
-- [ ] Core rich-text still emits prose classes associated with the typography plugin; styles.css now handles the body styling.
+- [x] Core rich-text emitted prose classes from the typography plugin. The Tiptap engine (`@comwit/ui/editor/tiptap`) emits none; templates style markdown bodies through `lib/markdown-styles`.
 - [ ] Decide whether to consolidate composable Pagination and page/totalPages-based Pager.
 - [ ] Visually test dark `--glass-*` values over real photography.
 

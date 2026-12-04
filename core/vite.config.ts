@@ -9,11 +9,11 @@ import dts from 'vite-plugin-dts'
 // The accordion/dialog/select/etc. engine is now our own ported code (no
 // external dep), react-aria/react-stately still power text-field/autocomplete,
 // and @floating-ui/react-dom is a real dependency used by our ported popper.
-// @tiptap/* powers the rich-text engine (useRichTextEditor) — keep it external
-// so tiptap is not bundled into @comwit/ui dist (consumers/templates own it).
-// react-virtuoso powers Chat.List the same way.
+// react-virtuoso powers Chat.List the same way. The markdown editor engines (@tiptap/*, @milkdown/*) and
+// the viewer (react-markdown, remark-*, rehype-*) are optional peers used only by their own subpaths;
+// diff-match-patch backs the save controller in @comwit/ui/editor. None of them is bundled.
 const external =
-  /^react($|\/)|^react-dom($|\/)|^@floating-ui\/|^react-aria($|\/)|^react-stately($|\/)|^@react-aria\/|^@tiptap\/|^react-virtuoso($|\/)/
+  /^react($|\/)|^react-dom($|\/)|^@floating-ui\/|^react-aria($|\/)|^react-stately($|\/)|^@react-aria\/|^@tiptap\/|^@milkdown\/|^react-markdown($|\/)|^remark-|^rehype-|^diff-match-patch($|\/)|^react-virtuoso($|\/)/
 
 // The package is `"type": "module"`, so its `.d.ts` files are ES modules. Under `moduleResolution`
 // node16/nodenext TypeScript resolves a relative specifier in them only when it names the file, so
@@ -63,6 +63,12 @@ export default defineConfig({
         'icons/catalog': resolve(__dirname, 'src/icons/catalog.ts'),
         // The animation engine alone: no React, no dependencies.
         'motion/index': resolve(__dirname, 'src/motion/index.ts'),
+        // Markdown editors and viewer: one entry per engine, so an app loads only the engine it renders.
+        // `editor/index` is engine-free (save controller, attachment markdown convention).
+        'editor/index': resolve(__dirname, 'src/editor/index.ts'),
+        'editor/tiptap': resolve(__dirname, 'src/editor/tiptap.tsx'),
+        'editor/block/index': resolve(__dirname, 'src/editor/block/index.ts'),
+        'markdown/index': resolve(__dirname, 'src/markdown/index.ts'),
       },
       formats: ['es', 'cjs'],
       fileName: (format, name) => `${name}.${format === 'es' ? 'js' : 'cjs'}`,
@@ -71,9 +77,13 @@ export default defineConfig({
       external: (id) => external.test(id),
       output: {
         exports: 'named',
-        // Rollup removes module directives. Restore the client boundary on the animated icon entry.
+        // Rollup removes module directives. Restore the client boundary on the animated icon entry and on
+        // the editor engine entries, which only run in the browser. `editor/index` and `markdown` stay
+        // directive-free so their pure helpers remain usable from server components.
         banner: (chunk) =>
-          /icons\/(?:animated|create-animated-icon)\.tsx?$/.test(chunk.facadeModuleId ?? '')
+          /icons\/(?:animated|create-animated-icon)\.tsx?$|editor\/(?:tiptap\.tsx|block\/index\.ts)$/.test(
+            chunk.facadeModuleId ?? ''
+          )
             ? '"use client";'
             : '',
       },

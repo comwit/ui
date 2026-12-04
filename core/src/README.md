@@ -25,6 +25,7 @@ Comwit's **headless UI primitive layer** owns behavior and accessibility. Keep i
 - **Compound fields with React Aria accessibility:** text-field (`Root/Label/Control/Description/Error`) and autocomplete.
 - **App shells, gestures, and chat:** app-bar, bottom-nav, drag-scroller, pull-to-refresh, chat (react-virtuoso virtualization, scroll rules, composer), scroll-chrome, use-mobile, and glass-lens. Primitives expose attributes such as `data-state` and `data-tone`; templates style those states.
 - **Motion:** `presence.tsx` (`Presence`: enter, exit and layout transitions for a group of children) and `motion/`, the dependency-free engine it shares with `presence-animation.tsx` and the animated icons. `motion/` imports nothing outside its folder and is published as `@comwit/ui/motion`. See [motion/README.md](motion/README.md).
+- **Markdown editors:** `editor/` is published as subpaths, never through `index.ts`, so the main entry loads no editor engine. `editor/index.ts` (`@comwit/ui/editor`) is engine-free: shared props/handle types, the `useEditorPersistence` save controller and the attachment markdown convention. Each engine gets its own entry (`editor/tiptap.tsx`, `editor/block/`) and imports only its optional peers.
 - **Utilities:** ripple positioning/timing without visuals; consumers provide `itemClassName`.
 
 The template layer reuses these primitives and adds **tokens and cva variants**. Accessibility and behavior stay in the primitives. Presentation-only label and separator components live in templates.

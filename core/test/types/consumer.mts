@@ -5,8 +5,22 @@ import { Button, createSlot, Dialog } from '@comwit/ui'
 import { Icon, SearchIcon } from '@comwit/ui/icons'
 import { AnimatedSearchIcon } from '@comwit/ui/icons/animated'
 import { iconCatalog } from '@comwit/ui/icons/catalog'
+import { parseImageFrag, useEditorPersistence, type EditorHandle } from '@comwit/ui/editor'
+import { useTiptapMarkdownEditor } from '@comwit/ui/editor/tiptap'
 
-export const exported = [Button, createSlot, AnimatedSearchIcon, iconCatalog]
+export const exported = [
+  Button,
+  createSlot,
+  AnimatedSearchIcon,
+  iconCatalog,
+  useEditorPersistence,
+  useTiptapMarkdownEditor,
+]
+
+// @ts-expect-error the fragment parser returns an object
+export const fragIsTyped: string = parseImageFrag('https://cdn.test/a.png#10x10')
+// @ts-expect-error the handle has no setContent
+export const handleIsTyped = (handle: EditorHandle) => handle.setContent('')
 
 // @ts-expect-error a namespace is not a symbol
 export const namespaceIsTyped: symbol = Dialog

@@ -4,7 +4,7 @@
 
 The distribution approach is inspired by shadcn: bring component source into your project to **own and customize it**. Installation uses Comwit's own [`comwit-ui`](../cli) CLI, with no dependency on shadcn tooling.
 
-This is a curated kit. Each role uses a suitable library: ssgoi for page transitions, sonner for toasts, overlay-kit for popups, tiptap for editing, TanStack Table for tables, react-day-picker for calendars, react-hook-form for forms, and react-virtuoso for chat virtualization. Neutral component names and shared tokens wrap these engines. Engines install as npm dependencies; wrappers become your code. Documentation cards link to each underlying library with “Built on …”.
+This is a curated kit. Each role uses a suitable library: ssgoi for page transitions, sonner for toasts, overlay-kit for popups, Tiptap for markdown editing, TanStack Table for tables, react-day-picker for calendars, react-hook-form for forms, and react-virtuoso for chat virtualization. Neutral component names and shared tokens wrap these engines. Engines install as npm dependencies; wrappers become your code. Documentation cards link to each underlying library with “Built on …”.
 
 ## Installation
 
@@ -14,7 +14,7 @@ npx comwit-ui@latest add button    # Component, registry dependencies, and npm d
 ```
 
 - **Visual components (.tsx):** copied to your `components/ui/` with imports rewritten to your aliases. Edit them freely.
-- **`@comwit/ui`:** installed from npm for behavior, accessibility, IME, focus, calendar/time, and editor logic.
+- **`@comwit/ui`:** installed from npm for behavior, accessibility, IME, focus, calendar/time, and editor logic (markdown editors import their engine from `@comwit/ui/editor/*` subpaths).
 - **Token contract:** `init` writes `comwit-tokens.css` and imports it into global CSS. Defaults to Comwit blue and Pretendard. Rebrand through `--brand` values; adjust corners, borders, shadows, and motion through L0 controls such as `--radius-scale`, `--border-width`, `--elevation-*`, and `--duration-*`. Dark mode uses one `.dark` class. No preset themes: consumers override tokens without editing components. See the [UI token contract](../README.md#token-contract-theming-and-customization).
 
 See the [CLI README](../cli/README.md) for commands, flags, `comwit.json`, and installation behavior.
@@ -178,7 +178,7 @@ The same groups as the documentation gallery, with specialized Comwit experience
 - **Feedback:** toast (`Toaster`, `toast()`, `Toast`), `lib/popup` (confirm, alert, sheet), alert, empty-state.
 - **Pickers:** date-picker, time-picker, month-picker (desktop popovers/mobile sheets), calendar.
 - **Selection:** segmented-control, chip, checkbox, radio-group, pager.
-- **Forms and data:** text-field, autocomplete, select, form, data-table, editor.
+- **Forms and data:** text-field, autocomplete, select, form, data-table, toolbar-editor, markdown-editor (both read and write markdown; shared body styles in `lib/markdown-styles`).
 - **Basics:** button, badge, input, input-group, textarea, label, switch, tabs, accordion, collapsible, dialog, sheet, card, table, avatar, separator, skeleton, pagination.
 - **Motion:** presence (`Presence`: enter, exit and layout transitions for lists, grids and conditional content, with `fade`, `pop`, `rise`, `blur`, `collapse` presets. Leaving children stay mounted and turn around with their state when their key returns, and the container's size follows its children).
 

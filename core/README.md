@@ -44,6 +44,16 @@ import { fade, fly } from '@comwit/ui/motion'
 
 `@comwit/ui/motion` is the engine underneath, with no React and no dependencies: the physics (`spring()`, `doubleSpring()`, `inertia()`, or an integrator of your own), Web Animations playback, the `fade`, `fly`, `scale`, `blur` and `collapse` transitions, FLIP layout animation, and `createMotionGroup` for use outside React. See [src/motion/README.md](src/motion/README.md).
 
+## Markdown editors (`@comwit/ui/editor/*`)
+
+Every editor reads and writes a markdown string. The engines are optional peer dependencies, loaded only by their own subpath, so the main entry never pulls an editor in:
+
+- `@comwit/ui/editor`: engine-free pieces. `EditorCommonProps`/`EditorHandle`, `useEditorPersistence` (real-input tracking, debounced `onSave` with retries, serialized saves, three-way merge of what the server stored, flush on hide/unmount, leave warning, localStorage drafts), `mergeConcurrentText`, and the attachment convention: image size fragments (`![](url#WxH;srcset=… "caption")`, `parseImageFrag`/`buildImageFrag`) and file links (`[name](url "cw-file:<mime>:<size>")`).
+- `@comwit/ui/editor/tiptap`: `useTiptapMarkdownEditor` on Tiptap with `@tiptap/markdown` (install the `@tiptap/*` peers).
+- `@comwit/ui/editor/block` (Milkdown Crepe) and `@comwit/ui/markdown` (react-markdown viewer) are reserved for the block editor and viewer.
+
+Styled `ToolbarEditor` and `MarkdownEditor` live in `@comwit/ui-templates`.
+
 ## Design
 
 - **The main barrel is the public entry point** (`@comwit/ui`). Primitives use namespace exports to avoid name collisions.
