@@ -4,7 +4,7 @@
 
 The distribution approach is inspired by shadcn: bring component source into your project to **own and customize it**. Installation uses Comwit's own [`comwit-ui`](../cli) CLI, with no dependency on shadcn tooling.
 
-This is a curated kit. Each role uses a suitable library: ssgoi for page transitions, sonner for toasts, overlay-kit for popups, tiptap for editing, TanStack Table for tables, react-day-picker for calendars, react-hook-form for forms, and react-virtuoso for chat virtualization. Neutral component names and shared tokens wrap these engines. Engines install as npm dependencies; wrappers become your code. Documentation cards link to each underlying library with “Built on …”.
+This is a curated kit. Each role uses a suitable library: ssgoi for page transitions, sonner for toasts, overlay-kit for popups, Tiptap and Milkdown for markdown editing, react-markdown for rendering markdown, TanStack Table for tables, react-day-picker for calendars, react-hook-form for forms, and react-virtuoso for chat virtualization. Neutral component names and shared tokens wrap these engines. Engines install as npm dependencies; wrappers become your code. Documentation cards link to each underlying library with “Built on …”.
 
 ## Installation
 
@@ -14,7 +14,7 @@ npx comwit-ui@latest add button    # Component, registry dependencies, and npm d
 ```
 
 - **Visual components (.tsx):** copied to your `components/ui/` with imports rewritten to your aliases. Edit them freely.
-- **`@comwit/ui`:** installed from npm for behavior, accessibility, IME, focus, calendar/time, and editor logic.
+- **`@comwit/ui`:** installed from npm for behavior, accessibility, IME, focus, calendar/time, and editor logic (markdown editors import their engine from `@comwit/ui/editor/*` subpaths).
 - **Token contract:** `init` writes `comwit-tokens.css` and imports it into global CSS. Defaults to Comwit blue and Pretendard. Rebrand through `--brand` values; adjust corners, borders, shadows, and motion through L0 controls such as `--radius-scale`, `--border-width`, `--elevation-*`, and `--duration-*`. Dark mode uses one `.dark` class. No preset themes: consumers override tokens without editing components. See the [UI token contract](../README.md#token-contract-theming-and-customization).
 
 See the [CLI README](../cli/README.md) for commands, flags, `comwit.json`, and installation behavior.
@@ -156,6 +156,57 @@ The `@comwit/ui` Chat primitive owns virtualization, scroll rules, unread counts
 
 `ChatComposer` sends with Enter and inserts a newline with Shift+Enter, ignoring Enter during IME composition. With no children it renders an input and send button; compose your own layout with `ChatComposerInput`, `ChatComposerActions`, and `ChatComposerSubmit`. Visuals use tokens: own bubbles `bg-primary`, others `bg-muted`, and composer `rounded-sheet` + `shadow-message`.
 
+## Markdown editors
+
+Three editors read and write a markdown string, and a viewer renders it. Each is its own item, so you install only the engine you use:
+
+| Item              | Component        | Built on                                                           | Editing                                                                    |
+| ----------------- | ---------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| `toolbar-editor`  | `ToolbarEditor`  | [Tiptap](https://tiptap.dev)                                       | Formatting toolbar                                                         |
+| `markdown-editor` | `MarkdownEditor` | [Tiptap](https://tiptap.dev)                                       | Markdown shortcuts as you type, no toolbar                                 |
+| `block-editor`    | `BlockEditor`    | [Milkdown](https://milkdown.dev) Crepe                             | `/` menu, draggable blocks, image and file blocks, `@` mentions            |
+| `markdown-viewer` | `MarkdownViewer` | [react-markdown](https://github.com/remarkjs/react-markdown) (GFM) | Read-only rendering in the editors' typography; works in server components |
+
+```bash
+npx comwit-ui@latest add block-editor     # Or toolbar-editor, markdown-editor, markdown-viewer.
+```
+
+The three editors share these props (`EditorCommonProps` from `@comwit/ui/editor`), besides `placeholder`, `editable` (`false` for read-only), `className`, `id` and `aria-*`:
+
+| Prop                 | Description                                                                                                                              |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `defaultValue`       | Initial markdown, read on mount. Remount with `key` to load another document.                                                            |
+| `value`              | Newer markdown from outside, applied only while nothing is unsaved.                                                                      |
+| `onChange`           | Markdown after user input; never called for loading or normalizing.                                                                      |
+| `onSave`             | Turns on autosave. Called after `saveDelay` ms (800) with retries (`saveRetry`, 3); one save at a time.                                  |
+| `onSaveStatusChange` | `'saved'`, `'dirty'`, `'saving'` or `'error'`.                                                                                           |
+| `draftKey`           | Keeps unsaved input in localStorage and restores it, with an undo notice, on the next mount unless the saved document changed meanwhile. |
+| `warnOnLeave`        | Warns before the page unloads while input is unsaved.                                                                                    |
+| `onImageUpload`      | Uploads pasted, dropped and picked images; resolves with a URL or `{ url, width, height, renditions }`. Without it, images go in by URL. |
+| `onImageUploadError` | Called when an upload fails. The Tiptap editors drop the image; `BlockEditor` keeps it as a card with retry and remove.                  |
+| `ref`                | `EditorHandle`: `getMarkdown()`, `getHTML()`, `save()`, `focus()`.                                                                       |
+
+`ToolbarEditor` adds `toolbar`, the buttons to show. `BlockEditor` adds `features` (turn off the slash menu, toolbar, tables, code blocks, math, image or file blocks, mentions), `slashItems` (rebuild the `/` menu), `onFileUpload` (attachment cards), `mentions`, `imageMaxWidth` and `attachment` limits.
+
+If `onSave` returns a string, it is taken as what the server stored, and input typed during the request is merged into it:
+
+```tsx
+<BlockEditor
+  defaultValue={post.body}
+  draftKey={`post:${post.id}`}
+  onSave={async (markdown) => (await updatePost(post.id, markdown)).body}
+  onSaveStatusChange={setStatus}
+/>
+```
+
+`MarkdownViewer` renders what the editors save, including sized images with captions and attachment cards. Raw HTML is not rendered. `components` replaces how tags render, and `highlight` takes a rehype plugin for code blocks:
+
+```tsx
+import rehypeHighlight from 'rehype-highlight'
+
+;<MarkdownViewer value={post.body} components={{ a: AppLink }} highlight={rehypeHighlight} />
+```
+
 ## Usage
 
 ```tsx
@@ -178,7 +229,7 @@ The same groups as the documentation gallery, with specialized Comwit experience
 - **Feedback:** toast (`Toaster`, `toast()`, `Toast`), `lib/popup` (confirm, alert, sheet), alert, empty-state.
 - **Pickers:** date-picker, time-picker, month-picker (desktop popovers/mobile sheets), calendar.
 - **Selection:** segmented-control, chip, checkbox, radio-group, pager.
-- **Forms and data:** text-field, autocomplete, select, form, data-table, editor.
+- **Forms and data:** text-field, autocomplete, select, form, data-table, toolbar-editor, markdown-editor, block-editor, markdown-viewer (see [Markdown editors](#markdown-editors); shared body styles in `lib/markdown-styles`).
 - **Basics:** button, badge, input, input-group, textarea, label, switch, tabs, accordion, collapsible, dialog, sheet, card, table, avatar, separator, skeleton, pagination.
 - **Motion:** presence (`Presence`: enter, exit and layout transitions for lists, grids and conditional content, with `fade`, `pop`, `rise`, `blur`, `collapse` presets. Leaving children stay mounted and turn around with their state when their key returns, and the container's size follows its children).
 

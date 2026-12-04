@@ -83,5 +83,5 @@ export * from './internal/calendar-engine'
 export * from './internal/month-engine'
 export * from './internal/time-engine'
 
-// ── rich-text (tiptap) engine: owns useEditor configuration (useRichTextEditor + TiptapEditor type).
-export * from './rich-text'
+// Markdown editors live in subpaths so this entry never loads an editor engine:
+// @comwit/ui/editor (shared), @comwit/ui/editor/tiptap, @comwit/ui/editor/block and @comwit/ui/markdown.

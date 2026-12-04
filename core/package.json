@@ -46,6 +46,26 @@
       "types": "./dist/motion/index.d.ts",
       "import": "./dist/motion/index.js",
       "require": "./dist/motion/index.cjs"
+    },
+    "./editor": {
+      "types": "./dist/editor/index.d.ts",
+      "import": "./dist/editor/index.js",
+      "require": "./dist/editor/index.cjs"
+    },
+    "./editor/tiptap": {
+      "types": "./dist/editor/tiptap.d.ts",
+      "import": "./dist/editor/tiptap.js",
+      "require": "./dist/editor/tiptap.cjs"
+    },
+    "./editor/block": {
+      "types": "./dist/editor/block/index.d.ts",
+      "import": "./dist/editor/block/index.js",
+      "require": "./dist/editor/block/index.cjs"
+    },
+    "./markdown": {
+      "types": "./dist/markdown/index.d.ts",
+      "import": "./dist/markdown/index.js",
+      "require": "./dist/markdown/index.cjs"
     }
   },
   "files": [
@@ -62,26 +82,101 @@
     "prepublishOnly": "pnpm typecheck && pnpm test"
   },
   "peerDependencies": {
+    "@codemirror/language": "^6.13.1",
+    "@lezer/highlight": "^1.2.5",
+    "@milkdown/crepe": "^7.23.1",
+    "@milkdown/kit": "^7.23.1",
+    "@tiptap/extension-image": "^3.35.1",
+    "@tiptap/extension-link": "^3.35.1",
+    "@tiptap/extension-list": "^3.35.1",
+    "@tiptap/extension-placeholder": "^3.35.1",
+    "@tiptap/extension-table": "^3.35.1",
+    "@tiptap/markdown": "^3.35.1",
+    "@tiptap/pm": "^3.35.1",
+    "@tiptap/react": "^3.35.1",
+    "@tiptap/starter-kit": "^3.35.1",
     "react": "^18.0.0 || ^19.0.0",
-    "react-dom": "^18.0.0 || ^19.0.0"
+    "react-dom": "^18.0.0 || ^19.0.0",
+    "react-markdown": "^10.1.0",
+    "rehype-highlight": "^7.0.2",
+    "remark-gfm": "^4.0.1"
+  },
+  "peerDependenciesMeta": {
+    "@codemirror/language": {
+      "optional": true
+    },
+    "@lezer/highlight": {
+      "optional": true
+    },
+    "@milkdown/crepe": {
+      "optional": true
+    },
+    "@milkdown/kit": {
+      "optional": true
+    },
+    "@tiptap/extension-image": {
+      "optional": true
+    },
+    "@tiptap/extension-link": {
+      "optional": true
+    },
+    "@tiptap/extension-list": {
+      "optional": true
+    },
+    "@tiptap/extension-placeholder": {
+      "optional": true
+    },
+    "@tiptap/extension-table": {
+      "optional": true
+    },
+    "@tiptap/markdown": {
+      "optional": true
+    },
+    "@tiptap/pm": {
+      "optional": true
+    },
+    "@tiptap/react": {
+      "optional": true
+    },
+    "@tiptap/starter-kit": {
+      "optional": true
+    },
+    "react-markdown": {
+      "optional": true
+    },
+    "rehype-highlight": {
+      "optional": true
+    },
+    "remark-gfm": {
+      "optional": true
+    }
   },
   "dependencies": {
     "@floating-ui/react-dom": "^2.1.8",
     "@react-aria/label": "^3.8.1",
-    "@tiptap/extension-image": "^3.22.4",
-    "@tiptap/extension-link": "^3.22.4",
-    "@tiptap/extension-placeholder": "^3.22.4",
-    "@tiptap/pm": "^3.22.4",
-    "@tiptap/react": "^3.22.4",
-    "@tiptap/starter-kit": "^3.22.4",
     "aria-hidden": "^1.2.6",
+    "diff-match-patch": "^1.0.5",
     "react-aria": "^3.50.0",
     "react-remove-scroll": "^2.7.1",
     "react-stately": "^3.48.0",
     "react-virtuoso": "^4.18.15"
   },
   "devDependencies": {
+    "@codemirror/language": "^6.13.1",
+    "@lezer/highlight": "^1.2.5",
+    "@milkdown/crepe": "^7.23.1",
+    "@milkdown/kit": "^7.23.1",
     "@testing-library/react": "^16.3.2",
+    "@tiptap/extension-image": "^3.35.1",
+    "@tiptap/extension-link": "^3.35.1",
+    "@tiptap/extension-list": "^3.35.1",
+    "@tiptap/extension-placeholder": "^3.35.1",
+    "@tiptap/extension-table": "^3.35.1",
+    "@tiptap/markdown": "^3.35.1",
+    "@tiptap/pm": "^3.35.1",
+    "@tiptap/react": "^3.35.1",
+    "@tiptap/starter-kit": "^3.35.1",
+    "@types/diff-match-patch": "^1.0.36",
     "@types/node": "^20.19.17",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
@@ -91,6 +186,9 @@
     "prettier": "^3.5.3",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
+    "react-markdown": "^10.1.0",
+    "rehype-highlight": "^7.0.2",
+    "remark-gfm": "^4.0.1",
     "typescript": "^5.9.3",
     "vite": "^7.3.1",
     "vite-plugin-dts": "^4.5.4",

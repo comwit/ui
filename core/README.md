@@ -44,6 +44,17 @@ import { fade, fly } from '@comwit/ui/motion'
 
 `@comwit/ui/motion` is the engine underneath, with no React and no dependencies: the physics (`spring()`, `doubleSpring()`, `inertia()`, or an integrator of your own), Web Animations playback, the `fade`, `fly`, `scale`, `blur` and `collapse` transitions, FLIP layout animation, and `createMotionGroup` for use outside React. See [src/motion/README.md](src/motion/README.md).
 
+## Markdown editors (`@comwit/ui/editor/*`)
+
+Every editor reads and writes a markdown string. The engines are optional peer dependencies, loaded only by their own subpath, so the main entry never pulls an editor in:
+
+- `@comwit/ui/editor`: engine-free pieces. `EditorCommonProps`/`EditorHandle`, `useEditorPersistence` (real-input tracking, debounced `onSave` with retries, serialized saves, three-way merge of what the server stored, flush on hide/unmount, leave warning, localStorage drafts), `mergeConcurrentText`, and the attachment convention: image size fragments (`![](url#WxH;srcset=… "caption")`, `parseImageFrag`/`buildImageFrag`) and file links (`[name](url "cw-file:<mime>:<size>")`).
+- `@comwit/ui/editor/tiptap`: `useTiptapMarkdownEditor` on [Tiptap](https://tiptap.dev) with `@tiptap/markdown` (install the `@tiptap/*` peers).
+- `@comwit/ui/editor/block`: `useBlockEditor` on [Milkdown](https://milkdown.dev) Crepe: slash menu, block handle, image and file blocks with upload states, `@` mentions (install `@milkdown/crepe`, `@milkdown/kit`, `@codemirror/language` and `@lezer/highlight`).
+- `@comwit/ui/markdown`: engine-free helpers the viewer pairs with [react-markdown](https://github.com/remarkjs/react-markdown) to render stored markdown: image sizes and captions, attachment links, figures. Usable in server components.
+
+Styled `ToolbarEditor`, `MarkdownEditor`, `BlockEditor` and `MarkdownViewer` live in `@comwit/ui-templates`.
+
 ## Design
 
 - **The main barrel is the public entry point** (`@comwit/ui`). Primitives use namespace exports to avoid name collisions.
