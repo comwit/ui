@@ -83,18 +83,23 @@
   line-height: 1.6;
 }
 
+[data-slot='block-editor'] .milkdown .ProseMirror :is(h1, h2, h3, h4, h5, h6) {
+  margin-top: 0;
+  padding: 0;
+  color: var(--foreground);
+  font-family: var(--crepe-font-title);
+}
+
+/* Block flow. Declared after the heading reset, which has the same specificity. */
 [data-slot='block-editor'] .milkdown .ProseMirror > * + * {
   margin-top: 0.75rem;
 }
 [data-slot='block-editor'] .milkdown .ProseMirror > * + :is(h1, h2, h3) {
   margin-top: 1.5rem;
 }
-
-[data-slot='block-editor'] .milkdown .ProseMirror :is(h1, h2, h3, h4, h5, h6) {
+/* The editor may put a zero-size widget before the first block; that block still starts flush. */
+[data-slot='block-editor'] .milkdown .ProseMirror > .ProseMirror-widget:first-child + * {
   margin-top: 0;
-  padding: 0;
-  color: var(--foreground);
-  font-family: var(--crepe-font-title);
 }
 [data-slot='block-editor'] .milkdown .ProseMirror h1 {
   font-size: var(--text-display-sm, calc(22px * var(--text-scale, 1)));
