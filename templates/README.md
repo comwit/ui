@@ -40,7 +40,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
 ## Page transitions
 
-`page-transition` adds native app-style drill, sheet, and slide motion without replacing the router. The engine is [`@ssgoi/react`](https://ssgoi.dev) (`^7.5.0`), wrapped in neutral names: `PageTransition` (provider), `AppScreen` and `AppGroupLayout` (the page and group boundaries), `routeFramework` (how the engine reads your router), and `PageBoundary` (a keyed boundary for router-less demos).
+`page-transition` adds native app-style drill, sheet, and slide motion without replacing the router. The engine is [`@ssgoi/react`](https://ssgoi.dev) (`^8.0.0`), wrapped in neutral names: `PageTransition` (provider), `AppScreen` and `AppGroupLayout` (the page and group boundaries), `routeFramework` (how the engine reads your router), and `PageBoundary` (a keyed boundary for router-less demos).
 
 `comwit-ui add page-transition` (and `add app-shell`) detects the router in `package.json` and installs a `route-boundary.tsx` variant that exports `routeFramework`: Next.js App Router, React Router, TanStack Router, or generic (`RoutePathProvider` supplies the path). Use `--router <name>` to override. Variant source lives in `src/routers/route-boundary.<variant>.tsx`. `AppShell` passes `routeFramework` to `PageTransition` for you.
 
@@ -109,6 +109,10 @@ Rules (`on/except`, `from/to`, `ordered`), preset options, scroll restoration, a
 - Pages render `AppScreen`/`DetailScreen` and route-group layouts render `AppGroupLayout` (or `TabShell`). `AppShell` no longer creates a boundary, and both need the `framework` that `AppShell` (or `PageTransition framework={routeFramework}`) provides.
 - Removed: `resolveAppBoundary`, `AppBoundaryName`, `segmentsToPath`, `RouteLocation`, and the `resolve`/`routeKey`/`path` props of the router `RouteBoundary` (now an unkeyed boundary).
 - Requires `@ssgoi/react` `^7.5.0` (`SsgoiPageBoundary` ships in 7.5.0).
+
+### Upgrading to SSGOI 8
+
+The templates require `@ssgoi/react` `^8.0.0`. The shell already used the 8.0 interface (`framework` on the provider, `SsgoiPageBoundary`), so an installed copy changes in one place: in `page-transition.tsx`, `appTransitions` calls `axis({ type: 'x', variant: 'snappy' })` where it had `feel: 'snappy'`. In your own rules, follow the [SSGOI 8 migration guide](https://ssgoi.dev/docs/migration-v8): `drill({ type: 'slide' })` for `crossfade`, `sheet({ type: 'scale' })` for `background-scale`, `zoom({ variant: 'fade' })` for `fade: true`, `'/**'` for a bare `'*'`, `data-hero-exit-key` and `data-hero-enter-key` for `data-hero-key`, and `preserveScroll` as `'never'`, `'history'` or `'always'`. Browser Back and Forward now restore scroll in more places; a link still opens a page at the top.
 
 ## Bottom sheets
 
