@@ -71,8 +71,9 @@
  * Rules: on/except (hierarchy entry/exit), from/to (exact pairs), ordered (tab order). Back navigation reverses
  * the effect. Rules automatically restore/reset scroll positions. The engine is ssgoi: see https://ssgoi.dev/llms.txt
  * for rule syntax (on/except, from/to, ordered, priority), preset options, middleware, and scrollLock.
- * For hero transitions, give shared elements matching data-hero-exit-key and data-hero-enter-key values.
- * Set data-hero-radius in pixels on both; the engine uses it to interpolate corners instead of reading CSS radius.
+ * For hero transitions, put data-hero-exit-key on the element you leave and data-hero-enter-key, with the same
+ * value, on the element you arrive at. Corners morph from each element's CSS border-radius; data-hero-radius
+ * (px, border-radius shorthand) states them yourself.
  */
 
 import * as React from 'react'
@@ -177,7 +178,7 @@ function appTransitions(
     middleware: (from, to) => ({ from, to }),
     ...(extra.scrollLock === undefined ? {} : { scrollLock: extra.scrollLock }),
     transitions: [
-      { ordered: tabs, transition: axis({ type: 'x', feel: 'snappy' }) },
+      { ordered: tabs, transition: axis({ type: 'x', variant: 'snappy' }) },
       ...(extra.transitions ?? []),
       { priority: -100, on: '/**', except: tabs, transition: drill() },
     ],
@@ -186,7 +187,7 @@ function appTransitions(
 
 export { PageTransition, PageBoundary, appTransitions }
 
-// Transition presets are named by UX intent. Options (type, feel, spring, etc.): https://ssgoi.dev/llms.txt. More effects (film, strip, rotate, etc.) are in @ssgoi/react/view-transitions.
+// Transition presets are named by UX intent. Options (type, variant, spring, etc.): https://ssgoi.dev/llms.txt. More effects (film, strip, rotate, etc.) are in @ssgoi/react/view-transitions.
 //   drill: list → detail hierarchy; sheet: temporary tasks such as compose/filters; slide: ordered tabs.
 //   axis: Material shared axis; zoom: card expands into details; hero: element shared by two pages.
 //   fade: subtle sequential fade.

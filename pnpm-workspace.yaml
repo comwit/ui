@@ -11,5 +11,5 @@ allowBuilds:
   "@tailwindcss/oxide": true
 
 minimumReleaseAgeExclude:
-  - "@ssgoi/core@7.5.0"
-  - "@ssgoi/react@7.5.0"
+  - "@ssgoi/core@8.0.0"
+  - "@ssgoi/react@8.0.0"
