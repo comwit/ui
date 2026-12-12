@@ -1133,6 +1133,10 @@
   [data-slot='app-shell']:has(> [data-slot='app-shell-top']:not(:empty)) {
     --app-safe-area-top: 0px;
   }
+  /* The same hand-off for content above the tab pages inside the tab group (TabShell top). */
+  [data-slot='app-group-layout']:has(> [data-slot='tab-shell-top']:not(:empty)) {
+    --app-safe-area-top: 0px;
+  }
   [data-slot='app-shell'] * {
     scrollbar-width: none;
   }
