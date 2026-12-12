@@ -48,7 +48,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
 - **The root (app) layout holds only the provider** (`AppShell`, or `PageTransition` with `framework={routeFramework}`). It renders no boundary.
 - **Every route-group layout renders `AppGroupLayout`** around its content, with persistent chrome such as the bottom tab bar **inside** it. `TabShell` is exactly that: `AppGroupLayout` plus the tab bar.
-- **Every page renders `AppScreen`** (or `DetailScreen`) as its top-most element, with no wrapper element above it. Suspense and fragments are fine. `bar="tab" | "back" | "sheet"` picks the app bar; omit `bar` for screens that own their top edge and only need the boundary (no app bar, no safe-area spacing).
+- **Every page renders `AppScreen`** (or `DetailScreen`) as its top-most element, with no wrapper element above it. Suspense and fragments are fine. `bar="tab" | "back" | "sheet"` picks the app bar, and `bar="floating"` leaves only a glass back button over a full-bleed hero (it stays inside the screen: `FloatingBackButton` is a sticky anchor, not `position: fixed`); omit `bar` for screens that own their top edge and only need the boundary (no app bar, no safe-area spacing).
 - **Intercepted `@modal` pages are not wrapped.** Keep the `{modal}` slot outside the group boundary, as a sibling; it animates by itself.
 
 ```text
