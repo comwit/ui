@@ -47,8 +47,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
 ### Where boundaries go
 
 - **The root (app) layout holds only the provider** (`AppShell`, or `PageTransition` with `framework={routeFramework}`). It renders no boundary.
-- **Every page renders `AppScreen`** (or `DetailScreen`) as its top-most element, with no wrapper element above it. Suspense and fragments are fine. `bar="tab" | "back" | "sheet"` picks the app bar, and `bar="floating"` leaves only a glass back button over a full-bleed hero (it stays inside the screen: `FloatingBackButton` is a sticky anchor, not `position: fixed`); omit `bar` for screens that own their top edge and only need the boundary (no app bar, no safe-area spacing).
 - **Every route-group layout renders `AppGroupLayout`** around its content, with persistent chrome such as the bottom tab bar **inside** it. `TabShell` is exactly that: `AppGroupLayout` plus the tab bar. Chrome that belongs above the tab pages only, such as an install banner, goes in `TabShell top`: it stays through tab → tab and leaves with the group. `AppShell top` is for content that stays on every route, outside every transition.
+- **Every page renders `AppScreen`** (or `DetailScreen`) as its top-most element, with no wrapper element above it. Suspense and fragments are fine. `bar="tab" | "back" | "sheet"` picks the app bar, and `bar="floating"` leaves only a glass back button over a full-bleed hero (it stays inside the screen: `FloatingBackButton` is a sticky anchor, not `position: fixed`); omit `bar` for screens that own their top edge and only need the boundary (no app bar, no safe-area spacing).
 - **Intercepted `@modal` pages are not wrapped.** Keep the `{modal}` slot outside the group boundary, as a sibling; it animates by itself.
 
 ```text
@@ -113,6 +113,11 @@ Rules (`on/except`, `from/to`, `ordered`), preset options, scroll restoration, a
 ### Upgrading to SSGOI 8
 
 The templates require `@ssgoi/react` `^8.0.0`. The shell already used the 8.0 interface (`framework` on the provider, `SsgoiPageBoundary`), so an installed copy changes in one place: in `page-transition.tsx`, `appTransitions` calls `axis({ type: 'x', variant: 'snappy' })` where it had `feel: 'snappy'`. In your own rules, follow the [SSGOI 8 migration guide](https://ssgoi.dev/docs/migration-v8): `drill({ type: 'slide' })` for `crossfade`, `sheet({ type: 'scale' })` for `background-scale`, `zoom({ variant: 'fade' })` for `fade: true`, `'/**'` for a bare `'*'`, `data-hero-exit-key` and `data-hero-enter-key` for `data-hero-key`, and `preserveScroll` as `'never'`, `'history'` or `'always'`. Browser Back and Forward now restore scroll in more places; a link still opens a page at the top.
+
+### Upgrading to 0.11.0
+
+- **`TabShell top`** renders content above the tab pages inside the tab group, so it moves with the group. Move a tab-only install banner from `AppShell top` to `TabShell top` and drop its pathname check; `AppShell top` is unchanged for content that stays on every route.
+- **`FloatingBackButton` is a sticky anchor**, no longer `position: fixed`, so it stays inside the app column and moves with its page. Render it first in the screen, before the hero, or use `AppScreen bar="floating"` / `DetailScreen variant="floating"`. An installed copy changes in `app-bar.tsx` and `app-screen.tsx`.
 
 ## Bottom sheets
 
