@@ -141,8 +141,14 @@ function AppBarBackButton({
 }
 
 /**
- * Standalone back button floating above a full-bleed hero. Only the button is fixed, without an app-bar surface.
- * It slides upward out of view when scrolling down (ScrollChrome compact).
+ * Standalone back button floating above a full-bleed hero, without an app-bar surface. It slides upward out of
+ * view when scrolling down (ScrollChrome compact).
+ *
+ * It is a zero-height sticky anchor, not position: fixed, so it stays inside the screen it belongs to: within
+ * the app column on a wide viewport, below content above the scroller such as an install banner, and moving
+ * with the page during a transition. Sticky starts where the element sits, so render it first in the screen,
+ * before the hero; AppScreen bar="floating" (DetailScreen variant="floating") places it for you.
+ * className and style land on the button's positioned wrapper.
  */
 function FloatingBackButton({
   className,
@@ -150,23 +156,27 @@ function FloatingBackButton({
   ...props
 }: React.ComponentProps<typeof AppBarBackButton>) {
   return (
-    <AppBarPrimitive.Root asChild behavior="reveal">
-      <div
-        data-slot="floating-back-button"
-        className={cn(
-          'fixed z-appbar transition-transform duration-slow ease-out',
-          'data-[state=hidden]:pointer-events-none data-[state=hidden]:[transform:translateY(calc(-100%-env(safe-area-inset-top)-48px))]',
-          className
-        )}
-        style={{
-          left: 'max(12px, env(safe-area-inset-left))',
-          top: 'calc(env(safe-area-inset-top) + 12px)',
-          ...style,
-        }}
-      >
-        <AppBarBackButton {...props} />
-      </div>
-    </AppBarPrimitive.Root>
+    <div
+      data-slot="floating-back-button"
+      className="pointer-events-none sticky top-0 z-appbar h-0 shrink-0"
+    >
+      <AppBarPrimitive.Root asChild behavior="reveal">
+        <div
+          className={cn(
+            'pointer-events-auto absolute transition-transform duration-slow ease-out',
+            'data-[state=hidden]:pointer-events-none data-[state=hidden]:[transform:translateY(calc(-100%-env(safe-area-inset-top)-48px))]',
+            className
+          )}
+          style={{
+            left: 'max(12px, env(safe-area-inset-left))',
+            top: 'calc(var(--app-safe-area-top, env(safe-area-inset-top)) + 12px)',
+            ...style,
+          }}
+        >
+          <AppBarBackButton {...props} />
+        </div>
+      </AppBarPrimitive.Root>
+    </div>
   )
 }
 
