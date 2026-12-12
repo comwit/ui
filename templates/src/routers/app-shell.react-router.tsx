@@ -100,6 +100,8 @@ function AppShell({ tabs, transitions, top, onRefresh, className, children }: Ap
 }
 
 type TabShellProps = {
+  /** Group chrome above the tab pages, such as an install banner. Stays through tab → tab and leaves with the group. */
+  top?: React.ReactNode
   className?: string
   children: React.ReactNode
 }
@@ -111,12 +113,28 @@ type TabShellProps = {
  * transition the exiting page leaves the flow (absolute) before the entering page fills it, and a sticky
  * bottom-0 bar whose containing block shrank to its own height would ride to the top of the group. The group
  * keeps the scroller's height (min-h-full), so mt-auto holds the bar at the viewport bottom through that frame.
+ *
+ * top renders above the pages inside the group boundary, so it moves with the group: use it for chrome that
+ * belongs to the tab screens only (AppShell top stays on every route, outside every transition). The pages then
+ * sit in a positioned wrapper, because an exiting page is placed at the top of its nearest positioned ancestor
+ * and would otherwise land over the top content.
  */
-function TabShell({ className, children }: TabShellProps) {
+function TabShell({ top, className, children }: TabShellProps) {
   const { tabs } = React.useContext(AppShellContext)
   return (
     <AppGroupLayout className={className}>
-      {children}
+      {top != null ? (
+        <>
+          <div data-slot="tab-shell-top" className="shrink-0">
+            {top}
+          </div>
+          <div data-slot="tab-shell-pages" className="relative flex flex-1 flex-col">
+            {children}
+          </div>
+        </>
+      ) : (
+        children
+      )}
       <TabBar tabs={tabs} className="mt-auto" />
     </AppGroupLayout>
   )
