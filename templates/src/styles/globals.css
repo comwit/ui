@@ -93,12 +93,35 @@
   --glass-edge: rgba(255, 255, 255, 0.5); /* Hairline around the rim. */
   --glass-glow: rgba(255, 255, 255, 0.5); /* Light gathered under a press. */
   --glass-shadow: 0 1px 3px rgba(16, 24, 40, 0.1), 0 10px 26px rgba(16, 24, 40, 0.14);
+  --glass-spring: linear(
+    0,
+    0.06,
+    0.21,
+    0.4,
+    0.6,
+    0.79,
+    0.94,
+    1.05,
+    1.12,
+    1.15,
+    1.15,
+    1.13,
+    1.09,
+    1.06,
+    1.02,
+    1,
+    0.98,
+    0.98,
+    0.98,
+    0.99,
+    1
+  ); /* Jelly overshoot for small glass parts. */
   --glass-panel-tint: #ffffff; /* Film of surfaces that hold text: menus, popovers, toasts. */
-  --glass-panel-opacity: 0.62;
-  --glass-panel-blur: 12px; /* Backdrop blur of menus, popovers, sheets, dialogs, and toasts. */
-  --glass-dense-opacity: 0.74; /* Film of surfaces above a scrim: dialogs and sheets. */
+  --glass-panel-opacity: 0.44;
+  --glass-panel-blur: 3px; /* Backdrop blur of menus, popovers, sheets, dialogs, and toasts. */
+  --glass-dense-opacity: 0.5; /* Film of surfaces above a scrim: dialogs and sheets. */
   --glass-frosted-panel-opacity: 0.78;
-  --glass-panel-shadow: 0 2px 6px rgba(16, 24, 40, 0.06), 0 16px 40px rgba(16, 24, 40, 0.18);
+  --glass-panel-shadow: 0 1px 3px rgba(16, 24, 40, 0.06), 0 12px 32px rgba(16, 24, 40, 0.12);
 
   /* Shape controls. */
   --radius: 10px; /* Control radius for inputs and selects, excluding buttons → rounded-control. */
@@ -221,8 +244,8 @@
   --glass-glow: rgba(255, 255, 255, 0.26);
   --glass-shadow: 0 2px 6px rgba(0, 0, 0, 0.34), 0 12px 28px rgba(0, 0, 0, 0.4);
   --glass-panel-tint: rgb(34 35 38);
-  --glass-panel-opacity: 0.66;
-  --glass-dense-opacity: 0.76;
+  --glass-panel-opacity: 0.56;
+  --glass-dense-opacity: 0.6;
   --glass-frosted-panel-opacity: 0.68;
   --glass-panel-shadow: 0 2px 6px rgba(0, 0, 0, 0.3), 0 16px 40px rgba(0, 0, 0, 0.42);
 
@@ -290,7 +313,7 @@
   --ring: var(--brand); /* Focus ring: the same brand signal as primary actions. */
 
   --switch-thumb: #ffffff; /* Switch thumb: stays light in dark mode to maintain contrast against the track. */
-  --overlay: rgba(0, 0, 0, 0.5); /* Modal scrim. */
+  --overlay: rgba(0, 0, 0, 0.2); /* Modal scrim. Light, so the glass above it stays clear. */
   --surface-glass: rgba(255, 255, 255, 0.72); /* Opaque backdrop-blur chip. */
 
   /* Also expose variables so external consumers can reference shadow-[var(--shadow-card)]. */
@@ -305,7 +328,7 @@
 .dark {
   --skeleton: var(--fill); /* One step higher so it remains visible inside raised cards. */
   --switch-thumb: #f4f4f7;
-  --overlay: rgba(0, 0, 0, 0.72);
+  --overlay: rgba(0, 0, 0, 0.45);
   --surface-glass: rgba(30, 31, 34, 0.72);
 }
 
@@ -813,9 +836,20 @@
   .glass-panel {
     --glass-tint: var(--glass-panel-tint);
     --glass-opacity: var(--glass-panel-opacity);
-    --glass-backdrop-blur: var(--glass-panel-blur);
+    --glass-backdrop-blur: calc(var(--glass-panel-blur) * 1.5);
     --glass-backdrop-color: saturate(165%);
     box-shadow: var(--glass-rim), var(--glass-panel-shadow);
+    /* Gray text has no fixed background on clear glass, so secondary text is the ink itself, slightly thinned. */
+    --soft-foreground: color-mix(in srgb, var(--foreground) 84%, transparent);
+    --muted-foreground: color-mix(in srgb, var(--foreground) 74%, transparent);
+    /* Fills and lines let the backdrop through too, and keep their contrast on any of it. */
+    --muted: color-mix(in srgb, var(--foreground) 6%, transparent);
+    --accent: color-mix(in srgb, var(--foreground) 9%, transparent);
+    --border: color-mix(in srgb, var(--foreground) 14%, transparent);
+    --input: color-mix(in srgb, var(--foreground) 26%, transparent);
+  }
+  .glass-panel.glass-lens {
+    --glass-backdrop-blur: var(--glass-panel-blur);
   }
   .glass-panel:where(.glass-frosted) {
     --glass-opacity: var(--glass-frosted-panel-opacity);
@@ -832,10 +866,13 @@
     box-shadow: var(--glass-rim);
   }
 
-  /* Glass above a scrim (dialogs, sheets, popups): a denser film in the overlay color against the darkened page. */
-  .glass-dense {
+  /* Glass above a scrim (dialogs, sheets, popups): a slightly denser film and more blur, for longer text. */
+  .glass-dense:not(.glass-frosted) {
     --glass-tint: var(--popover);
     --glass-opacity: var(--glass-dense-opacity);
+    --glass-backdrop-blur: calc(var(--glass-panel-blur) * 2);
+  }
+  .glass-dense {
     box-shadow: var(--glass-rim), var(--elevation-3);
   }
 
@@ -846,6 +883,9 @@
       background-color 150ms ease,
       box-shadow 150ms ease,
       transform 150ms ease;
+  }
+  :is(.glass-morphing, .glass-frosted) [data-glass-item][data-variant='destructive'] {
+    color: var(--destructive-strong);
   }
   :is(.glass-morphing, .glass-frosted)
     [data-glass-item]:not(:disabled, [data-disabled], [aria-disabled='true']):is(
@@ -1029,14 +1069,40 @@
   .nav-indicator {
     --lift: var(--indicator-lift, 0);
     translate: var(--indicator-shift, 0) 0;
-    scale: calc(var(--indicator-stretch-x, 1) * (1 + var(--lift) * 0.16))
-      calc(var(--indicator-stretch-y, 1) * (1 + var(--lift) * 0.24));
+    scale: calc(var(--indicator-stretch-x, 1) * (1 + var(--lift) * 0.26))
+      calc(var(--indicator-stretch-y, 1) * (1 + var(--lift) * 0.46));
+  }
+  /* Pressed, the switch thumb becomes a clear drop wider than its track. */
+  .switch-thumb {
+    transition:
+      translate 360ms var(--glass-spring),
+      scale 360ms var(--glass-spring),
+      background-color 160ms ease,
+      box-shadow 160ms ease;
+  }
+  :active > .switch-thumb[data-slot] {
+    scale: 1.45 1.3;
+    background-color: rgba(255, 255, 255, 0.3);
+    box-shadow:
+      inset 0 0 0 0.5px rgba(255, 255, 255, 0.8),
+      inset 0 2px 3px -1px rgba(255, 255, 255, 0.95),
+      inset 0 -2px 3px -1px rgba(255, 255, 255, 0.7),
+      0 3px 10px rgba(16, 24, 40, 0.25);
+    -webkit-backdrop-filter: blur(1px) saturate(150%);
+    backdrop-filter: blur(1px) saturate(150%);
   }
   .nav-indicator-pill {
     opacity: calc(1 - var(--indicator-lift, 0));
   }
   .nav-indicator-lens {
     visibility: hidden;
+    /* A drop of water: color splits at its sides, light pools at the bottom, and it floats off the bar. */
+    box-shadow:
+      var(--glass-rim),
+      inset 3px 0 4px -2px rgba(120, 200, 255, 0.75),
+      inset -3px 0 4px -2px rgba(255, 165, 130, 0.7),
+      inset 0 -5px 8px -5px rgba(255, 255, 255, 0.85),
+      0 6px 18px rgba(16, 24, 40, 0.22);
   }
   [data-lifted] > .nav-indicator-lens {
     visibility: visible;
@@ -1055,6 +1121,12 @@
 }
 .comwit-toaster[data-sonner-toaster] [data-sonner-toast]:focus-visible {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 40%, transparent);
+}
+/* Collapsed stack: only the front toast casts a shadow, or the stack adds up to a gray slab behind clear glass. */
+.comwit-toaster[data-sonner-toaster]
+  [data-sonner-toast][data-expanded='false'][data-front='false']
+  [data-slot='toast'] {
+  box-shadow: var(--glass-rim);
 }
 /* Collapsed stack: hide rear-toast contents, leaving only their glass edges, as Sonner does in styled mode. */
 .comwit-toaster[data-sonner-toaster] [data-slot='toast'] > * {

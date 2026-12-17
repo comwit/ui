@@ -30,7 +30,7 @@ import * as React from 'react'
 import { BottomSheet as BottomSheetPrimitive } from '@comwit/ui'
 import { XIcon } from '@comwit/ui/icons'
 
-import { GlassSurface } from './glass'
+import { GlassSurface, type GlassPanelVariant } from './glass'
 import { OverlayMotion } from '../../lib/overlay-motion'
 import { cn } from '../../lib/utils'
 import { uiText } from '../../lib/ui-text'
@@ -105,6 +105,8 @@ type BottomSheetContentProps = React.ComponentProps<typeof BottomSheetPrimitive.
   showHandle?: boolean
   /** Top-right close X. Defaults to false because the handle is present. */
   showCloseButton?: boolean
+  /** Clear glass (default) or a denser, frosted panel for long text. */
+  glassVariant?: GlassPanelVariant
 }
 
 function BottomSheetContent({
@@ -113,13 +115,14 @@ function BottomSheetContent({
   container,
   showHandle = true,
   showCloseButton = false,
+  glassVariant = 'morphing',
   ...props
 }: BottomSheetContentProps) {
   return (
     <BottomSheetPortal container={container}>
       <BottomSheetOverlay />
       {/* Dense refractive glass above the scrim: .glass owns surface, rim, and shadow. */}
-      <GlassSurface variant="morphing" shape="panel" dense>
+      <GlassSurface variant={glassVariant} shape="panel" dense>
         <BottomSheetPrimitive.Content
           data-slot="bottom-sheet-content"
           className={cn(

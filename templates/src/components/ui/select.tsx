@@ -4,6 +4,7 @@ import * as React from 'react'
 import { Select as SelectPrimitive } from '@comwit/ui'
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from '@comwit/ui/icons'
 
+import { GlassSurface, type GlassPanelVariant } from './glass'
 import { focusField, invalidField } from '../../lib/interaction'
 import { OverlayMotion } from '../../lib/overlay-motion'
 import { cn } from '../../lib/utils'
@@ -54,37 +55,43 @@ function SelectContent({
   className,
   children,
   position = 'popper',
+  glassVariant = 'morphing',
   ...props
-}: React.ComponentProps<typeof SelectPrimitive.Content>) {
+}: React.ComponentProps<typeof SelectPrimitive.Content> & {
+  /** Clear glass (default) or a denser, frosted panel. */
+  glassVariant?: GlassPanelVariant
+}) {
   return (
     <SelectPrimitive.Portal>
-      <SelectPrimitive.Content
-        data-slot="select-content"
-        className={cn(
-          'bg-popover text-popover-foreground relative z-dropdown max-h-(--radix-select-content-available-height) min-w-[10rem] origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-card border border-border shadow-card-hover',
-          position === 'popper' &&
-            'data-[side=bottom]:translate-y-2 data-[side=left]:-translate-x-2 data-[side=right]:translate-x-2 data-[side=top]:-translate-y-2',
-          className
-        )}
-        position={position}
-        {...props}
-        asChild
-      >
-        {/* Same motion as dropdowns and popovers, using lib/overlay-motion. */}
-        <OverlayMotion preset="menu">
-          <SelectScrollUpButton />
-          <SelectPrimitive.Viewport
-            className={cn(
-              'p-2',
-              position === 'popper' &&
-                'h-[var(--radix-select-trigger-height)] w-full min-w-[var(--radix-select-trigger-width)] scroll-my-1'
-            )}
-          >
-            {children}
-          </SelectPrimitive.Viewport>
-          <SelectScrollDownButton />
-        </OverlayMotion>
-      </SelectPrimitive.Content>
+      <GlassSurface variant={glassVariant} shape="panel">
+        <SelectPrimitive.Content
+          data-slot="select-content"
+          className={cn(
+            'text-popover-foreground relative z-dropdown max-h-(--radix-select-content-available-height) min-w-[10rem] origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-card',
+            position === 'popper' &&
+              'data-[side=bottom]:translate-y-2 data-[side=left]:-translate-x-2 data-[side=right]:translate-x-2 data-[side=top]:-translate-y-2',
+            className
+          )}
+          position={position}
+          {...props}
+          asChild
+        >
+          {/* Same motion as dropdowns and popovers, using lib/overlay-motion. */}
+          <OverlayMotion preset="menu">
+            <SelectScrollUpButton />
+            <SelectPrimitive.Viewport
+              className={cn(
+                'p-2',
+                position === 'popper' &&
+                  'h-[var(--radix-select-trigger-height)] w-full min-w-[var(--radix-select-trigger-width)] scroll-my-1'
+              )}
+            >
+              {children}
+            </SelectPrimitive.Viewport>
+            <SelectScrollDownButton />
+          </OverlayMotion>
+        </SelectPrimitive.Content>
+      </GlassSurface>
     </SelectPrimitive.Portal>
   )
 }

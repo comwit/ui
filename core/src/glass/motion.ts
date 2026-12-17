@@ -110,12 +110,12 @@ const VARIABLES = [
 ]
 
 /** Make a pressable element respond like liquid glass. Pass null to switch it off. */
-export function useGlassMotion(host: HTMLElement | null, { swell = 3 }: { swell?: number } = {}) {
+export function useGlassMotion(host: HTMLElement | null, { swell = 4 }: { swell?: number } = {}) {
   React.useEffect(() => {
     if (!host) return
     const press = glassSpring(0, 520, 14)
-    const leanX = glassSpring(0, 300, 14)
-    const leanY = glassSpring(0, 300, 14)
+    const leanX = glassSpring(0, 280, 11)
+    const leanY = glassSpring(0, 280, 11)
     const light = glassSpring(0, 260, 22)
     let pointer: number | null = null
     let width = 1

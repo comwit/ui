@@ -85,7 +85,9 @@ function BottomNav({
         className={cn(
           'relative isolate mx-auto grid h-14 w-full max-w-[336px] origin-bottom touch-pan-y rounded-pill p-1',
           'transition-[scale] duration-(--nav-scale-duration) ease-(--nav-scale-ease)',
-          'group-data-[state=compact]/nav:scale-[0.86]'
+          'group-data-[state=compact]/nav:scale-[0.86]',
+          // The whole bar gives a little while the droplet is up.
+          'has-[[data-lifted]]:scale-[1.025]'
         )}
         style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}
       >
@@ -102,7 +104,7 @@ function BottomNav({
             }}
           >
             <span className="nav-indicator-pill floating-tab-indicator absolute inset-0 rounded-pill" />
-            <Glass className="nav-indicator-lens" opacity={0} blur={0} bend={0.4} />
+            <Glass className="nav-indicator-lens" opacity={0} blur={0} bend={0.5} />
           </BottomNavPrimitive.Indicator>
         ) : null}
       </div>
@@ -146,10 +148,13 @@ function BottomNavItem({
         'relative z-raised flex min-w-0 transform-gpu flex-col items-center justify-center gap-0.5 rounded-pill',
         focusRing,
         pressable,
+        'active:scale-100',
         '[&_svg]:size-6 [&_svg]:shrink-0 [&_img]:size-7 [&_img]:object-contain',
-        '[&_svg]:transition-[opacity,transform] [&_img]:transition-[filter,opacity,transform] [&_svg]:duration-base [&_img]:duration-base',
+        // Magnified by the droplet above, with a spring.
+        '[&_svg]:transition-[scale,opacity] [&_svg]:duration-(--nav-scale-duration) [&_svg]:ease-(--glass-spring) data-[under]:[&_svg]:scale-125 data-[under]:text-foreground',
+        '[&_img]:transition-[scale,filter,opacity] [&_img]:duration-base data-[under]:[&_img]:scale-125',
         'text-foreground/75 hover:text-foreground [&_img]:opacity-65 [&_img]:grayscale-[0.72]',
-        'data-[state=active]:text-foreground data-[state=active]:[&_img]:scale-105 data-[state=active]:[&_svg]:scale-105 data-[state=active]:[&_img]:opacity-100 data-[state=active]:[&_img]:grayscale-0',
+        'data-[state=active]:text-foreground data-[state=active]:[&_img]:opacity-100 data-[state=active]:[&_img]:grayscale-0',
         className
       )}
       {...props}

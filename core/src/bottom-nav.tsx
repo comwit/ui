@@ -9,7 +9,7 @@
  *   --indicator-shift      px from its resting place
  *   --indicator-stretch-x, --indicator-stretch-y
  *   --indicator-lift       0 at rest, 1 while held or travelling (it overshoots a little)
- * and data-lifted while the lift is above zero.
+ * and data-lifted while the lift is above zero. The item under the lifted marker carries data-under.
  */
 
 import * as React from 'react'
@@ -122,25 +122,33 @@ const BottomNavIndicator = React.forwardRef<HTMLSpanElement, BottomNavIndicatorP
       const track = indicator?.offsetParent
       if (!indicator || !(track instanceof HTMLElement)) return
       // The lens ported in glass/motion eases with these constants; stretch follows its drag.
-      const shift = glassSpring(0, 330, 25)
-      const stretch = glassSpring(0, 300, 14)
-      const lift = glassSpring(0, 380, 21)
+      const shift = glassSpring(0, 330, 23)
+      const stretch = glassSpring(0, 280, 9)
+      const lift = glassSpring(0, 360, 17)
       let held: { id: number; startX: number; from: HTMLElement; slid: boolean } | null = null
       let swallowUntil = 0
       let rest = indicator.offsetLeft
 
+      const center = (item: HTMLElement) => item.offsetLeft + item.offsetWidth / 2
       const write = () => {
         const set = (name: string, amount: number, unit = '') =>
           indicator.style.setProperty(name, `${Math.round(amount * 1e3) / 1e3}${unit}`)
         set('--indicator-shift', shift.value, 'px')
         set('--indicator-stretch-x', 1 + stretch.value)
-        set('--indicator-stretch-y', 1 - stretch.value * 0.5)
+        set('--indicator-stretch-y', 1 - stretch.value * 0.6)
         set('--indicator-lift', Math.max(0, lift.value))
-        indicator.toggleAttribute('data-lifted', lift.value > 0.01)
+        const lifted = lift.value > 0.01
+        indicator.toggleAttribute('data-lifted', lifted)
+        const at = indicator.offsetLeft + indicator.offsetWidth / 2 + shift.value
+        for (const item of track.querySelectorAll<HTMLElement>('[data-bottom-nav-item]'))
+          item.toggleAttribute(
+            'data-under',
+            lifted && lift.target === 1 && Math.abs(center(item) - at) < item.offsetWidth / 2
+          )
       }
       const loop = createGlassLoop((seconds) => {
         const sliding = advanceGlassSpring(shift, seconds, 0.05)
-        stretch.target = Math.min(0.22, Math.abs(shift.velocity) / 2600)
+        stretch.target = Math.min(0.32, Math.abs(shift.velocity) / 2400)
         lift.target = held || Math.abs(shift.value) > 3 ? 1 : 0
         const stretching = advanceGlassSpring(stretch, seconds)
         const lifting = advanceGlassSpring(lift, seconds)
@@ -152,7 +160,6 @@ const BottomNavIndicator = React.forwardRef<HTMLSpanElement, BottomNavIndicatorP
         Array.from(track.querySelectorAll<HTMLElement>('[data-bottom-nav-item]')).filter(
           (item) => !item.matches(':disabled, [aria-disabled="true"]')
         )
-      const center = (item: HTMLElement) => item.offsetLeft + item.offsetWidth / 2
       const follow = (event: PointerEvent) => {
         const box = track.getBoundingClientRect()
         const x = ((event.clientX - box.left) * track.offsetWidth) / (box.width || 1)

@@ -4,7 +4,7 @@ import * as React from 'react'
 import { Dialog as SheetPrimitive } from '@comwit/ui'
 import { XIcon } from '@comwit/ui/icons'
 
-import { GlassSurface } from './glass'
+import { GlassSurface, type GlassPanelVariant } from './glass'
 import { OverlayMotion } from '../../lib/overlay-motion'
 import { cn } from '../../lib/utils'
 import { uiText } from '../../lib/ui-text'
@@ -48,18 +48,21 @@ function SheetContent({
   side = 'right',
   showCloseButton = true,
   closeLabel = uiText.close,
+  glassVariant = 'morphing',
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: 'top' | 'right' | 'bottom' | 'left'
   showCloseButton?: boolean
   /** Accessible name for the close button; defaults to the project locale. */
   closeLabel?: string
+  /** Clear glass (default) or a denser, frosted panel for long text. */
+  glassVariant?: GlassPanelVariant
 }) {
   return (
     <SheetPortal>
       <SheetOverlay />
       {/* Dense refractive glass above the scrim: .glass owns surface, border, and shadow. */}
-      <GlassSurface variant="morphing" shape="panel" dense>
+      <GlassSurface variant={glassVariant} shape="panel" dense>
         <SheetPrimitive.Content
           data-slot="sheet-content"
           data-side={side}

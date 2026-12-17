@@ -4,7 +4,7 @@ import * as React from 'react'
 import { Dialog as DialogPrimitive } from '@comwit/ui'
 import { XIcon } from '@comwit/ui/icons'
 
-import { GlassSurface } from './glass'
+import { GlassSurface, type GlassPanelVariant } from './glass'
 import { OverlayMotion } from '../../lib/overlay-motion'
 import { cn } from '../../lib/utils'
 import { uiText } from '../../lib/ui-text'
@@ -47,17 +47,20 @@ function DialogContent({
   children,
   showCloseButton = true,
   closeLabel = uiText.close,
+  glassVariant = 'morphing',
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
   /** Accessible name for the close button; defaults to the project locale. */
   closeLabel?: string
+  /** Clear glass (default) or a denser, frosted panel for long text. */
+  glassVariant?: GlassPanelVariant
 }) {
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay />
       {/* Dense refractive glass above the scrim: .glass owns surface, border, and shadow. Overriding only the color with utilities removes the glass effect. */}
-      <GlassSurface variant="morphing" shape="panel" dense>
+      <GlassSurface variant={glassVariant} shape="panel" dense>
         <DialogPrimitive.Content
           data-slot="dialog-content"
           className={cn(

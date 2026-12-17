@@ -137,7 +137,7 @@ function LiquidGlassStage() {
           onValueChange={setBlur}
           options={[
             { value: 'none', label: 'No blur' },
-            { value: 'default', label: 'Light' },
+            { value: 'default', label: 'Default' },
             { value: 'strong', label: 'Previous' },
           ]}
         />
