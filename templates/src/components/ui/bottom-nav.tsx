@@ -94,17 +94,16 @@ function BottomNav({
         <Glass />
         {items}
         {activeIndex >= 0 ? (
-          // Above the icons, so the lifted lens can bend them.
+          // After the icons, so the drop can rise above them and bend them once lifted.
           <BottomNavPrimitive.Indicator
             data-slot="bottom-nav-indicator"
-            className="nav-indicator pointer-events-none absolute inset-y-1 z-raised rounded-pill"
+            className="nav-indicator pointer-events-none absolute inset-y-1 rounded-pill"
             style={{
               width: `calc((100% - 0.5rem) / ${count})`,
               left: `calc(0.25rem + (100% - 0.5rem) / ${count} * ${activeIndex})`,
             }}
           >
-            <span className="nav-indicator-pill floating-tab-indicator absolute inset-0 rounded-pill" />
-            <Glass className="nav-indicator-lens" opacity={0} blur={0} bend={0.5} />
+            <Glass className="nav-indicator-lens" opacity={0.12} blur={0} bend={0.5} />
           </BottomNavPrimitive.Indicator>
         ) : null}
       </div>

@@ -56,13 +56,12 @@ export * as Autocomplete from './autocomplete'
 
 // ── App shell, gestures, and chat (custom headless behavior here; visuals in templates) ──
 //   AppBar.Root(behavior → data-state) · BottomNav.Root/Item(selection, compact mode, expansion).
-//   DragScroller.Root/Track(drag, inertia, wheel, and keyboard horizontal scrolling) · PullToRefresh.Root/Scroller/Indicator(pull gesture).
+//   PullToRefresh.Root/Scroller/Indicator(pull gesture).
 //   Chat.Root/Title/Description/List/ScrollToBottom/Message/MessageContent/Bubble/Composer/… (virtualized list, scroll rules, and composer).
 //   AppShell.Root/Scroller/Indicator (one main scroller, scroll intent, and pull-to-refresh together).
 export * as AppShell from './app-shell'
 export * as AppBar from './app-bar'
 export * as BottomNav from './bottom-nav'
-export * as DragScroller from './drag-scroller'
 export * as PullToRefresh from './pull-to-refresh'
 export * as Chat from './chat'
 // Hooks have direct exports: shared app-bar/bottom-nav scroll intent, mobile detection, and glass lens engine.

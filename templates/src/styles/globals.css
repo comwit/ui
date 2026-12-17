@@ -91,6 +91,9 @@
   --glass-blur: 1.5px; /* Backdrop blur of small controls: tab bar, back button, floating buttons. */
   --glass-veil: #ffffff; /* Film of the blur, frosted, and fade variants. */
   --glass-edge: rgba(255, 255, 255, 0.5); /* Hairline around the rim. */
+  --glass-outline: rgba(16, 24, 40, 0.1); /* Dark hairline that outlines glass on white. */
+  --glass-split-cool: rgba(110, 190, 255, 0.6); /* Light split at the left edge. */
+  --glass-split-warm: rgba(255, 160, 120, 0.5); /* Light split at the right edge. */
   --glass-glow: rgba(255, 255, 255, 0.5); /* Light gathered under a press. */
   --glass-shadow: 0 1px 3px rgba(16, 24, 40, 0.1), 0 10px 26px rgba(16, 24, 40, 0.14);
   --glass-spring: linear(
@@ -241,6 +244,9 @@
   --glass-opacity: 0.56;
   --glass-veil: #1e1f22;
   --glass-edge: rgba(255, 255, 255, 0.16);
+  --glass-outline: rgba(0, 0, 0, 0.3);
+  --glass-split-cool: rgba(110, 190, 255, 0.4);
+  --glass-split-warm: rgba(255, 160, 120, 0.34);
   --glass-glow: rgba(255, 255, 255, 0.26);
   --glass-shadow: 0 2px 6px rgba(0, 0, 0, 0.34), 0 12px 28px rgba(0, 0, 0, 0.4);
   --glass-panel-tint: rgb(34 35 38);
@@ -747,7 +753,14 @@
       var(--glass-tint) calc(var(--glass-opacity) * 100%),
       transparent
     );
-    --glass-rim: inset 0 0 0 0.5px var(--glass-edge);
+    /*
+     * The edge is what reads as glass over a plain white or black page, where there is nothing to see through:
+     * a hairline in both tones, and light split into blue and orange at the sides like a prism.
+     */
+    --glass-rim:
+      inset 0 0 0 0.5px var(--glass-edge), inset 0 0 0 0.5px var(--glass-outline),
+      inset 4px 0 5px -3px var(--glass-split-cool), inset -4px 0 5px -3px var(--glass-split-warm),
+      inset 0 -5px 7px -5px var(--glass-edge);
     border: 0;
     background-color: var(--glass-film);
     background-image:
@@ -1057,20 +1070,19 @@
     display: none;
   }
 
-  /* Floating tab indicator: active pill for bottom navigation and segmented tabs. */
-  .floating-tab-indicator {
-    background-color: color-mix(in srgb, var(--ink) 8%, transparent);
-  }
-
   /*
-   * The liquid marker of the bottom navigation, moved by BottomNav.Indicator. At rest it is the tinted pill; held or
-   * travelling it lifts into a clear lens larger than the bar that bends the icons under it.
+   * The liquid marker of the bottom navigation, moved by BottomNav.Indicator. At rest it sits in the bar
+   * behind the icon; held or travelling it lifts above the icons, larger than the bar, and bends them.
    */
   .nav-indicator {
+    z-index: 0;
     --lift: var(--indicator-lift, 0);
     translate: var(--indicator-shift, 0) 0;
     scale: calc(var(--indicator-stretch-x, 1) * (1 + var(--lift) * 0.26))
       calc(var(--indicator-stretch-y, 1) * (1 + var(--lift) * 0.46));
+  }
+  .nav-indicator[data-lifted] {
+    z-index: var(--z-raised);
   }
   /* Pressed, the switch thumb becomes a clear drop wider than its track. */
   .switch-thumb {
@@ -1092,21 +1104,16 @@
     -webkit-backdrop-filter: blur(1px) saturate(150%);
     backdrop-filter: blur(1px) saturate(150%);
   }
-  .nav-indicator-pill {
-    opacity: calc(1 - var(--indicator-lift, 0));
-  }
+  /*
+   * One drop of glass from rest to lift and back: only its size, light and shadow follow the lift, so nothing is
+   * swapped when it settles.
+   */
   .nav-indicator-lens {
-    visibility: hidden;
-    /* A drop of water: color splits at its sides, light pools at the bottom, and it floats off the bar. */
+    --drop: clamp(0, var(--indicator-lift, 0), 1);
     box-shadow:
       var(--glass-rim),
-      inset 3px 0 4px -2px rgba(120, 200, 255, 0.75),
-      inset -3px 0 4px -2px rgba(255, 165, 130, 0.7),
-      inset 0 -5px 8px -5px rgba(255, 255, 255, 0.85),
-      0 6px 18px rgba(16, 24, 40, 0.22);
-  }
-  [data-lifted] > .nav-indicator-lens {
-    visibility: visible;
+      0 calc(2px + var(--drop) * 4px) calc(7px + var(--drop) * 11px)
+        rgb(16 24 40 / calc(0.14 + var(--drop) * 0.08));
   }
 }
 

@@ -8,8 +8,8 @@
  * finger slide along the bar to choose an item. It writes CSS variables and never renders React:
  *   --indicator-shift      px from its resting place
  *   --indicator-stretch-x, --indicator-stretch-y
- *   --indicator-lift       0 at rest, 1 while held or travelling (it overshoots a little)
- * and data-lifted while the lift is above zero. The item under the lifted marker carries data-under.
+ *   --indicator-lift       0 at rest, 1 while held or travelling (it overshoots a little both ways)
+ * and data-lifted from the moment it lifts until it lands. The item under the lifted marker carries data-under.
  */
 
 import * as React from 'react'
@@ -127,6 +127,7 @@ const BottomNavIndicator = React.forwardRef<HTMLSpanElement, BottomNavIndicatorP
       const lift = glassSpring(0, 360, 17)
       let held: { id: number; startX: number; from: HTMLElement; slid: boolean } | null = null
       let swallowUntil = 0
+      let lifted = false
       let rest = indicator.offsetLeft
 
       const center = (item: HTMLElement) => item.offsetLeft + item.offsetWidth / 2
@@ -136,8 +137,9 @@ const BottomNavIndicator = React.forwardRef<HTMLSpanElement, BottomNavIndicatorP
         set('--indicator-shift', shift.value, 'px')
         set('--indicator-stretch-x', 1 + stretch.value)
         set('--indicator-stretch-y', 1 - stretch.value * 0.6)
-        set('--indicator-lift', Math.max(0, lift.value))
-        const lifted = lift.value > 0.01
+        set('--indicator-lift', Math.max(-0.15, lift.value))
+        // It lands once: the bounce that follows stays behind the items instead of crossing them again.
+        lifted = lift.target === 1 ? lift.value > 0.01 : lifted && lift.value > 0.15
         indicator.toggleAttribute('data-lifted', lifted)
         const at = indicator.offsetLeft + indicator.offsetWidth / 2 + shift.value
         for (const item of track.querySelectorAll<HTMLElement>('[data-bottom-nav-item]'))

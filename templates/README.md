@@ -181,7 +181,7 @@ Behavior, accessibility, IME, focus, and calendar/time logic live in `@comwit/ui
 
 The same groups as the documentation gallery, with specialized Comwit experiences first:
 
-- **Mobile apps:** app-shell (`AppShell`, `TabShell`, tab-bar, and route-boundary with router variants), app-screen (`AppScreen`, `DetailScreen`), app-group-layout (`AppGroupLayout`), app-bar, bottom-nav, page-transition, pull-to-refresh, drag-scroller.
+- **Mobile apps:** app-shell (`AppShell`, `TabShell`, tab-bar, and route-boundary with router variants), app-screen (`AppScreen`, `DetailScreen`), app-group-layout (`AppGroupLayout`), app-bar, bottom-nav, page-transition, pull-to-refresh.
 - **Chat:** `Chat`, `ChatHeader`, virtualized `ChatMessages`, `ChatMessage`, `ChatBubble`, `ChatTyping`, `ChatComposer`, and related parts.
 - **Glass:** `Glass`, `GlassSurface`, `GlassButton`, dropdown-menu, popover. Dialogs, sheets, popups, and toasts use the same glass with a denser film above scrims. `--glass-blur` sets the blur of small controls and `--glass-panel-blur` that of surfaces with text; `blur`, `opacity`, and `tint` props override one instance. Every surface is clear by default; `glassVariant="frosted"` on an overlay gives long text a denser panel. Chromium bends the page at the rim; other browsers show the same light with a little more blur.
 - **Feedback:** toast (`Toaster`, `toast()`, `Toast`), `lib/popup` (confirm, alert, sheet), alert, empty-state.
@@ -195,7 +195,7 @@ Shared helpers: `lib/utils` (token-aware `cn`), `lib/interaction` (focusRing and
 
 Behavior hooks come from the engine: `import { ScrollChromeProvider, useScrollChrome, useMobile } from '@comwit/ui'`. They provide shared app-bar/bottom-nav scroll intent and mobile detection. There are no hook files to copy.
 
-**Primitives own behavior; templates own styling.** App bars, bottom navigation, drag scrollers, pull-to-refresh, app shells, navigation depth, chat, and glass lenses all keep JavaScript behavior in `@comwit/ui`. Templates apply tokens to state attributes. Follow the same rule for new components: gestures, scrolling, and keyboard behavior become core options; templates contain classes and slot composition.
+**Primitives own behavior; templates own styling.** App bars, bottom navigation, pull-to-refresh, app shells, navigation depth, chat, and glass lenses all keep JavaScript behavior in `@comwit/ui`. Templates apply tokens to state attributes. Follow the same rule for new components: gestures, scrolling, and keyboard behavior become core options; templates contain classes and slot composition.
 
 Picker, pager, and table labels default to English. Override `locale` and `labels` for other languages, or install Korean defaults with `comwit-ui init --locale ko`. The installed `lib/ui-text.ts` owns default text; app-level localization can pass translated props.
 
