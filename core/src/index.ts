@@ -70,7 +70,7 @@ export * from './scroll-chrome'
 // Back-navigation depth: go back when app history exists; otherwise replace with the parent route. Consumers supply the router adapter.
 export * from './nav-depth'
 export * from './use-mobile'
-export * from './glass-lens'
+export * from './glass'
 
 // ── Utilities (internal ripple positioning/timing; consumers apply visuals through className) ──
 export * from './utils/ripple'

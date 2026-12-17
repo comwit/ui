@@ -118,12 +118,12 @@ function BottomSheetContent({
   return (
     <BottomSheetPortal container={container}>
       <BottomSheetOverlay />
-      {/* Dense refractive glass above the scrim: .glass owns surface, border, and shadow. Remove the border along the edge attached to the bottom. */}
+      {/* Dense refractive glass above the scrim: .glass owns surface, rim, and shadow. */}
       <GlassSurface variant="morphing" shape="panel" dense>
         <BottomSheetPrimitive.Content
           data-slot="bottom-sheet-content"
           className={cn(
-            'fixed inset-x-0 bottom-0 z-modal mx-auto flex max-h-[calc(100%-2.5rem)] w-full max-w-lg flex-col rounded-t-sheet border-x-0 border-b-0 pb-[env(safe-area-inset-bottom)] text-popover-foreground outline-none',
+            'fixed inset-x-0 bottom-0 z-modal mx-auto flex max-h-[calc(100%-2.5rem)] w-full max-w-lg flex-col rounded-t-sheet pb-[env(safe-area-inset-bottom)] text-popover-foreground outline-none',
             // Translate follows the finger without a transition while dragging, then returns to rest on release. Entry/exit uses transform
             // separately in lib/overlay-motion, so only translate transitions here. Drag dismissal continues downward from the dragged position.
             'translate-y-(--sheet-drag) transition-[translate] duration-slower ease-[cubic-bezier(0.22,1,0.36,1)] data-[dragging]:transition-none',

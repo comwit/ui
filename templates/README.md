@@ -183,7 +183,7 @@ The same groups as the documentation gallery, with specialized Comwit experience
 
 - **Mobile apps:** app-shell (`AppShell`, `TabShell`, tab-bar, and route-boundary with router variants), app-screen (`AppScreen`, `DetailScreen`), app-group-layout (`AppGroupLayout`), app-bar, bottom-nav, page-transition, pull-to-refresh, drag-scroller.
 - **Chat:** `Chat`, `ChatHeader`, virtualized `ChatMessages`, `ChatMessage`, `ChatBubble`, `ChatTyping`, `ChatComposer`, and related parts.
-- **Glass:** `Glass`, `GlassSurface`, `GlassButton`, dropdown-menu, popover. Dialogs, sheets, popups, and toasts use the same refractive glass with dense tint above scrims.
+- **Glass:** `Glass`, `GlassSurface`, `GlassButton`, dropdown-menu, popover. Dialogs, sheets, popups, and toasts use the same glass with a denser film above scrims. `--glass-blur` sets the blur of small controls and `--glass-panel-blur` that of surfaces with text; `blur`, `opacity`, and `tint` props override one instance. Chromium bends the page at the rim; other browsers show the same light with a little more blur.
 - **Feedback:** toast (`Toaster`, `toast()`, `Toast`), `lib/popup` (confirm, alert, sheet), alert, empty-state.
 - **Pickers:** date-picker, time-picker, month-picker (desktop popovers/mobile sheets), calendar.
 - **Selection:** segmented-control, chip, checkbox, radio-group, pager.

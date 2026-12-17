@@ -51,7 +51,8 @@
   "files": [
     "dist",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "LICENSE-liquid-glass"
   ],
   "scripts": {
     "generate": "node scripts/generate-icons.mjs",
