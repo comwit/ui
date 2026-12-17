@@ -1,4 +1,7 @@
 const row = 'flex items-center justify-between gap-3 rounded-control bg-muted px-3 py-2 text-body-sm text-foreground'
+// For rows that sit straight on the page: a gray fill would vanish on a gray stage.
+const paperRow =
+  'flex items-center justify-between gap-3 rounded-control border border-border bg-card px-3 py-2 text-body-sm text-foreground'
 const tile =
   'grid place-items-center rounded-card border border-border bg-card text-body-sm font-semibold text-foreground shadow-card'
 
@@ -65,7 +68,7 @@ return (
     </Button>
     <Presence preset="rise">
       {open && (
-        <p key="hint" className="rounded-control bg-muted px-3 py-2 text-body-sm text-foreground">
+        <p key="hint" className="${paperRow}">
           Saved to drafts.
         </p>
       )}
@@ -157,7 +160,7 @@ return (
     <Button variant="outline" size="sm" className="w-fit" onClick={() => setRow((value) => !value)}>
       {row ? 'Column' : 'Row'}
     </Button>
-    <div className={(row ? 'flex-row' : 'flex-col') + ' flex w-fit gap-3 rounded-card bg-muted p-3'}>
+    <div className={(row ? 'flex-row' : 'flex-col') + ' flex w-fit gap-3 rounded-card border border-border bg-background p-3'}>
       <Presence preset="none" layout>
         {['A', 'B', 'C'].map((name) => (
           <div key={name} className="${tile} size-14">
@@ -183,7 +186,7 @@ return (
           type="button"
           aria-label={'Expand tile ' + (tile + 1)}
           onClick={() => setWide(tile)}
-          className={(tile === wide ? 'col-span-2 bg-primary ' : 'bg-muted ') + 'h-14 rounded-card'}
+          className={(tile === wide ? 'col-span-2 border-primary bg-primary ' : 'border-border bg-card ') + 'h-14 rounded-card border'}
         />
       ))}
     </Presence>
@@ -235,7 +238,7 @@ return (
     <div className="flex flex-col gap-2">
       <Presence preset="rise" stagger={0.06} initial>
         {shown && ['Inbox', 'Drafts', 'Sent', 'Archive'].map((name) => (
-          <div key={name} className="${row}">
+          <div key={name} className="${paperRow}">
             {name}
           </div>
         ))}
