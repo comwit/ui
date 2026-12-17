@@ -1082,12 +1082,13 @@
   }
   :active > .switch-thumb[data-slot] {
     scale: 1.45 1.3;
-    background-color: rgba(255, 255, 255, 0.3);
+    /* Over the thumb's own background and shadow utilities, which sit in a later layer. */
+    background-color: rgba(255, 255, 255, 0.3) !important;
     box-shadow:
       inset 0 0 0 0.5px rgba(255, 255, 255, 0.8),
       inset 0 2px 3px -1px rgba(255, 255, 255, 0.95),
       inset 0 -2px 3px -1px rgba(255, 255, 255, 0.7),
-      0 3px 10px rgba(16, 24, 40, 0.25);
+      0 3px 10px rgba(16, 24, 40, 0.25) !important;
     -webkit-backdrop-filter: blur(1px) saturate(150%);
     backdrop-filter: blur(1px) saturate(150%);
   }
