@@ -5,7 +5,7 @@
  * such as h-dvh or flex-1 min-h-0.
  *
  * The @comwit/ui Chat primitive owns all behavior: react-virtuoso virtualization, mode-specific scroll rules,
- * unread counts, Enter/IME handling, and automatic height. This layer assembles parts and applies tokens,
+ * composer-to-bubble motion, unread counts, Enter/IME handling, and automatic height. This layer assembles parts and applies tokens,
  * using the primitive's data-* attributes for visuals:
  *   data-tone: primary (own message), muted (other), plain (AI response without a surface).
  *   data-align: end (right), start (left).
@@ -27,7 +27,7 @@
  *   </Chat>
  *
  * Colors, radii, and shadows are tokens: own bubbles use bg-primary, others bg-muted, and the composer
- * surface uses rounded-sheet + shadow-message.
+ * surface uses rounded-sheet + shadow-message. Set sendMotion={false} on Chat to skip send transitions.
  */
 
 import * as React from 'react'

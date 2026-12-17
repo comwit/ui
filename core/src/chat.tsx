@@ -7,6 +7,8 @@
 import * as React from 'react'
 import { Virtuoso, type ItemProps, type VirtuosoHandle } from 'react-virtuoso'
 
+import { captureSend, playSend, type SendOrigin } from './chat-motion'
+import { prefersReducedMotion } from './motion/animate'
 import { composeEventHandlers } from './internal/compose-event-handlers'
 import { useComposedRefs } from './internal/compose-refs'
 import { createContext } from './internal/context'
@@ -32,10 +34,15 @@ type PrimitiveButtonProps = React.ComponentPropsWithoutRef<typeof Primitive.butt
 const CHAT_NAME = 'Chat'
 
 type ListState = { settled: boolean; atBottom: boolean; unread: number }
-type ChatListHandle = { scrollToBottom: (behavior: ScrollBehaviorOption) => void }
+type ChatListHandle = {
+  capture: (input: HTMLElement, text: string) => void
+  scrollToBottom: (behavior: ScrollBehaviorOption) => void
+}
 
 type ChatRootContextValue = {
   mode: ChatMode
+  container: React.RefObject<HTMLDivElement | null>
+  sendMotion: boolean
   titleId: string
   descriptionId: string
   setHasTitle: (value: boolean) => void
@@ -55,10 +62,14 @@ const [ChatStateProvider, useChatStateContext] = createContext<ChatStateContextV
 interface ChatRootProps extends PrimitiveDivProps {
   /** Scroll rules and default bubble tone. List can override mode. */
   mode?: ChatMode
+  /** Animate local text sends from the composer. Requires a positioned root. */
+  sendMotion?: boolean
 }
 
 const ChatRoot = React.forwardRef<HTMLDivElement, ChatRootProps>((props, forwardedRef) => {
-  const { mode = 'messenger', ...rootProps } = props
+  const { mode = 'messenger', sendMotion = true, ...rootProps } = props
+  const container = React.useRef<HTMLDivElement | null>(null)
+  const rootRef = useComposedRefs(forwardedRef, container)
   const titleId = useId()
   const descriptionId = useId()
   const [hasTitle, setHasTitle] = React.useState(false)
@@ -77,6 +88,8 @@ const ChatRoot = React.forwardRef<HTMLDivElement, ChatRootProps>((props, forward
   return (
     <ChatRootProvider
       mode={mode}
+      container={container}
+      sendMotion={sendMotion}
       titleId={titleId}
       descriptionId={descriptionId}
       setHasTitle={setHasTitle}
@@ -96,7 +109,7 @@ const ChatRoot = React.forwardRef<HTMLDivElement, ChatRootProps>((props, forward
           aria-describedby={hasDescription ? descriptionId : undefined}
           data-mode={mode}
           {...rootProps}
-          ref={forwardedRef}
+          ref={rootRef}
         />
       </ChatStateProvider>
     </ChatRootProvider>
@@ -201,7 +214,9 @@ function ListHeader({ context }: { context?: ListContext }) {
 function ListFooter({ context }: { context?: ListContext }) {
   return (
     <>
-      <div ref={context?.footerRef}>{context?.footer}</div>
+      <div data-chat-footer="" ref={context?.footerRef}>
+        {context?.footer}
+      </div>
       {/* Assistant-mode space below the pinned user message. Its variable lives on the scroller. */}
       <div aria-hidden="true" style={{ height: `var(${TAIL_SPACE_VAR}, 0px)` }} />
     </>
@@ -217,7 +232,7 @@ function ListItem({
     context && context.pinned !== null && index >= context.pinned
       ? context.tailRef(index)
       : undefined
-  return <div {...props} ref={ref} />
+  return <div {...props} data-chat-row={index} ref={ref} />
 }
 const LIST_COMPONENTS = { Header: ListHeader, Footer: ListFooter, Item: ListItem }
 
@@ -242,6 +257,9 @@ function ChatList<T>({
 
   const virtuoso = React.useRef<VirtuosoHandle>(null)
   const scroller = React.useRef<HTMLElement | null>(null)
+  const origin = React.useRef<SendOrigin | undefined>(undefined)
+  const expireOrigin = React.useRef(0)
+  const cancelFlight = React.useRef<(() => void) | undefined>(undefined)
   const atBottomRef = React.useRef(true)
   const pending = React.useRef<Pending>(null)
   const itemsRef = React.useRef(items)
@@ -413,13 +431,36 @@ function ChatList<T>({
     const wasEmpty = prevCount.current === 0
     prevCount.current = count
     if (added <= 0) return
+    cancelFlight.current?.()
     const list = itemsRef.current
-    if (wasEmpty) {
+    window.clearTimeout(expireOrigin.current)
+    const source = origin.current
+    origin.current = undefined
+    const own = isOwnRef.current(list[count - 1])
+    const local = source && performance.now() - source.time < 500 && own && added === 1
+    if (wasEmpty && !local) {
       // Initial history load: jump immediately to the latest message.
       scrollToEnd('auto')
       return
     }
-    if (isOwnRef.current(list[count - 1])) {
+    if (own) {
+      const container = root.container.current
+      const viewport = scroller.current
+      const fly =
+        local && container && viewport && getComputedStyle(container).position !== 'static'
+      const behavior = fly || prefersReducedMotion() ? 'auto' : 'smooth'
+      if (fly)
+        cancelFlight.current = playSend(
+          container,
+          viewport,
+          source,
+          count - 1,
+          mode,
+          pinOffset,
+          () => {
+            cancelFlight.current = undefined
+          }
+        )
       setListState((state) => (state.unread === 0 ? state : { ...state, unread: 0 }))
       if (mode === 'assistant') {
         // Pin after applyTailSpace creates room, then smooth-scroll upward and suspend bottom following during movement.
@@ -428,13 +469,13 @@ function ChatList<T>({
         pinningTimer.current = window.setTimeout(() => {
           pinning.current = false
         }, 1500)
-        pending.current = { target: 'pin', behavior: 'smooth' }
+        pending.current = { target: 'pin', behavior }
         for (const key of [...tailHeights.current.keys()])
           if (key !== 'footer') tailHeights.current.delete(key)
         setPinned(count - 1)
         return
       }
-      scrollToEnd('smooth')
+      scrollToEnd(behavior)
       return
     }
     if (atBottomRef.current || following.current) {
@@ -442,7 +483,7 @@ function ChatList<T>({
       return
     }
     setListState((state) => ({ ...state, unread: state.unread + added }))
-  }, [count, mode, scrollToEnd, setListState])
+  }, [count, mode, scrollToEnd, setListState, root.container, pinOffset])
 
   const onTotalListHeightChanged = React.useCallback(() => {
     const element = scroller.current
@@ -489,11 +530,28 @@ function ChatList<T>({
   )
 
   useLayoutEffect(() => {
-    listHandle.current = { scrollToBottom: scrollToEnd }
+    listHandle.current = {
+      scrollToBottom: scrollToEnd,
+      capture(input, text) {
+        cancelFlight.current?.()
+        window.clearTimeout(expireOrigin.current)
+        origin.current =
+          root.sendMotion && atBottomRef.current
+            ? captureSend(input, scroller.current, text)
+            : undefined
+        if (origin.current)
+          expireOrigin.current = window.setTimeout(() => {
+            origin.current = undefined
+          }, 500)
+      },
+    }
     return () => {
+      cancelFlight.current?.()
+      window.clearTimeout(expireOrigin.current)
+      origin.current = undefined
       listHandle.current = null
     }
-  }, [listHandle, scrollToEnd])
+  }, [listHandle, scrollToEnd, root.sendMotion])
 
   const listContext = React.useMemo<ListContext>(
     () => ({ header, footer, footerRef: tailRef('footer'), pinned, tailRef }),
@@ -631,6 +689,7 @@ const ChatBubble = React.forwardRef<HTMLDivElement, ChatBubbleProps>((props, for
   const tone = toneProp ?? message.tone
   return (
     <Primitive.div
+      data-chat-bubble=""
       data-align={message.align}
       data-tone={tone}
       {...bubbleProps}
@@ -689,6 +748,7 @@ const ChatComposer = React.forwardRef<HTMLFormElement, ChatComposerProps>((props
     submitOnEnter = true,
     ...formProps
   } = props
+  const root = useChatRootContext(COMPOSER_NAME, { optional: true })
   const [inner, setInner] = React.useState(defaultValue)
   const value = valueProp ?? inner
   const inputRef = React.useRef<HTMLTextAreaElement | null>(null)
@@ -710,10 +770,11 @@ const ChatComposer = React.forwardRef<HTMLFormElement, ChatComposerProps>((props
   const send = React.useCallback(() => {
     const text = valueRef.current.trim()
     if (!text) return
+    if (inputRef.current) root?.listHandle.current?.capture(inputRef.current, text)
     setValue('')
     void onSendRef.current?.(text)
     inputRef.current?.focus()
-  }, [setValue])
+  }, [setValue, root])
 
   return (
     <ChatComposerProvider

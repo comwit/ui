@@ -127,6 +127,8 @@ The templates require `@ssgoi/react` `^8.0.0`. The shell already used the 8.0 in
 
 `chat` provides compound header, message, and composer sections. `Chat` fills its parent, which needs a height such as `h-dvh` or `flex-1 min-h-0`. `ChatMessages` is virtualized by [react-virtuoso](https://virtuoso.dev).
 
+When the composer sends text at the bottom, the input contracts into the outgoing bubble. Messenger mode gives it a small rebound. Assistant mode moves the question up with the conversation and settles without a bounce. Set `<Chat sendMotion={false}>` to skip this transition. Reduced motion is respected automatically.
+
 The `@comwit/ui` Chat primitive owns virtualization, scroll rules, unread counts, Enter/IME handling, and automatic height. Templates assemble parts and apply tokens using `data-tone` and `data-align`. Data shape is unrestricted: `items` accepts your model, and `isOwn` identifies your messages, defaulting to `role === 'user'`.
 
 `mode` controls scrolling:
