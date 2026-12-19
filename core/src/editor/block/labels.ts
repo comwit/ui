@@ -1,6 +1,6 @@
 /**
- * Text the block editor draws itself: slash menu, bubble toolbar, link and code block controls, image and file
- * blocks. Core holds no strings; the template passes its `uiText` here.
+ * Text the block editor draws itself: slash menu, bubble toolbar, link and code block controls, image, file
+ * and toggle blocks. Core holds no strings; the template passes its `uiText` here.
  */
 export interface BlockEditorLabels {
   slash: {
@@ -24,6 +24,8 @@ export interface BlockEditorLabels {
     math: string
     image: string
     file: string
+    callout: string
+    toggle: string
   }
   /** Bubble toolbar button titles. */
   toolbar: {
@@ -52,6 +54,12 @@ export interface BlockEditorLabels {
     resize: string
     /** A non-image file was picked for an image block. */
     onlyImages: string
+  }
+  toggle: {
+    /** Hint in an empty summary. */
+    summary: string
+    /** Open/close button label. */
+    toggle: string
   }
   attachment: {
     /** Name shown while a file without a name uploads. */

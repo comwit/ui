@@ -321,3 +321,38 @@ describe('MarkdownViewer', () => {
     expect(host.querySelector('[data-slot=markdown-viewer]')?.childElementCount).toBe(0)
   })
 })
+
+describe('callouts and toggles', () => {
+  it('renders a marked quote as a callout and leaves an escaped marker as a quote', () => {
+    const host = view(
+      <MarkdownViewer value={'> [!WARNING]\n> Careful **now**.\n\n> \\[!NOTE] plain quote'} />
+    )
+    const [callout, quote] = host.querySelectorAll('blockquote')
+    expect(callout!.getAttribute('data-callout')).toBe('warning')
+    expect(callout!.textContent!.trim()).toBe('Careful now.')
+    expect(quote!.hasAttribute('data-callout')).toBe(false)
+    expect(quote!.textContent!.trim()).toBe('[!NOTE] plain quote')
+  })
+
+  it('renders a details block as a real disclosure with its markdown inside', () => {
+    const host = view(
+      <MarkdownViewer
+        value={
+          '<details>\n<summary>Notes &amp; fixes</summary>\n\nHidden **content**\n\n- a\n\n</details>\n\nafter'
+        }
+      />
+    )
+    const details = host.querySelector('details')!
+    expect(details.querySelector('summary')!.textContent).toBe('Notes & fixes')
+    expect(details.querySelector('strong')!.textContent).toBe('content')
+    expect(details.querySelectorAll('li')).toHaveLength(1)
+    expect(host.textContent).not.toContain('<details>')
+    expect(details.nextElementSibling!.textContent).toBe('after')
+  })
+
+  it('still shows other raw HTML as text', () => {
+    const host = view(<MarkdownViewer value={'<details class="x">\n<summary>Styled</summary>'} />)
+    expect(host.querySelector('details')).toBeNull()
+    expect(host.textContent).toContain('<details class="x">')
+  })
+})

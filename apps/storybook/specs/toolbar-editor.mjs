@@ -9,6 +9,16 @@ The **search rewrite** is merged and runs behind the \`search-v2\` flag.
 - Results load in under 200 ms on large workspaces
 - New filters for owner, status and due date
 
+> [!NOTE]
+> Saved searches from v1 are migrated on first load.
+
+<details>
+<summary>Benchmark details</summary>
+
+Measured on a workspace with 40,000 tasks, p95 over 200 queries.
+
+</details>
+
 Next week we turn it on for the design team. Questions go to [#search](/channels/search).`
 
 const BUG_REPORT = `### Export button does nothing on Safari
@@ -37,7 +47,8 @@ export const specs = [
       {
         name: 'Default',
         gallery: true,
-        description: 'Markdown editor with a formatting toolbar. Reads and writes markdown.',
+        description:
+          'Markdown editor with a formatting toolbar, including callouts and toggles. Reads and writes markdown.',
         render: `<div className="w-full max-w-2xl">
   <ToolbarEditor aria-label="Sprint update" defaultValue={SPRINT_UPDATE} />
 </div>`,

@@ -57,6 +57,8 @@ const labels: BlockEditorLabels = {
     math: 'Math',
     image: 'Image',
     file: 'File',
+    callout: 'Callout',
+    toggle: 'Toggle',
   },
   toolbar: {
     bold: 'Bold',
@@ -75,6 +77,7 @@ const labels: BlockEditorLabels = {
     hide: 'Hide',
   },
   image: { caption: 'Caption', resize: 'Resize', onlyImages: 'Images only' },
+  toggle: { summary: 'Toggle', toggle: 'Open or close' },
   attachment: {
     file: 'File',
     retry: 'Retry',
@@ -190,6 +193,58 @@ describe('block markdown round trip', () => {
   })
 })
 
+describe('callout and toggle round trip', () => {
+  const canonical: [string, string[]][] = [
+    ['> [!NOTE]\n> Useful **information**.', ['blockquote']],
+    ['> [!WARNING]\n>\n> * one\n> * two', ['blockquote']],
+    ['> [!TIP]', ['blockquote']],
+    ['> \\[!NOTE] is not a callout', ['blockquote']],
+    [
+      '<details>\n<summary>Release notes &amp; fixes</summary>\n\nHidden **content**\n\n* a\n* b\n\n</details>',
+      ['toggle'],
+    ],
+    [
+      '<details>\n<summary>Outer</summary>\n\n<details>\n<summary>Inner</summary>\n\nDeep\n\n</details>\n\n</details>\n\nafter',
+      ['toggle', 'paragraph'],
+    ],
+  ]
+  it.each(canonical)('keeps %j', async (markdown, names) => {
+    const e = await engine(markdown)
+    expect(e.nodeNames()).toEqual(names)
+    expect(e.markdown()).toBe(markdown)
+    await e.destroy()
+  })
+
+  it('reads the callout kind and leaves an escaped marker as text', async () => {
+    const callout = await engine('> [!caution]\n> Careful.')
+    expect(callout.view.state.doc.firstChild!.attrs.kind).toBe('caution')
+    expect(callout.view.state.doc.textContent).toBe('Careful.')
+    expect(callout.markdown()).toBe('> [!CAUTION]\n> Careful.')
+    await callout.destroy()
+
+    const quote = await engine('> \\[!NOTE] is not a callout')
+    expect(quote.view.state.doc.firstChild!.attrs.kind).toBeNull()
+    await quote.destroy()
+  })
+
+  it('reads a toggle closed, with its summary as plain text, and normalizes `open`', async () => {
+    const e = await engine('<details open>\n<summary>A &lt;b&gt; title</summary>\n\nBody\n\n</details>')
+    const toggle = e.view.state.doc.firstChild!
+    expect(toggle.attrs.open).toBe(false)
+    expect(toggle.firstChild!.textContent).toBe('A <b> title')
+    expect(e.markdown()).toBe('<details>\n<summary>A &lt;b&gt; title</summary>\n\nBody\n\n</details>')
+    await e.destroy()
+  })
+
+  it('leaves other details markup as raw HTML', async () => {
+    const markdown = '<details class="x">\n<summary>Styled</summary>\n\nBody\n\n</details>'
+    const e = await engine(markdown)
+    expect(e.nodeNames()).not.toContain('toggle')
+    expect(e.markdown()).toBe(markdown)
+    await e.destroy()
+  })
+})
+
 describe('code block theme', () => {
   const extensions = (e: Awaited<ReturnType<typeof engine>>) =>
     e.crepe.editor.action((ctx) => ctx.get(codeBlockConfig.key).extensions)
@@ -277,6 +332,28 @@ describe('slash menu', () => {
     expect(builder.build().map((g) => [g.key, g.items.map((i) => i.key)])).toEqual([
       ['text', ['h1']],
       ['advanced', ['code', 'image', 'file']],
+    ])
+  })
+
+  it('places callout after quote and toggle after the checklist', () => {
+    const builder = fakeBuilder([
+      {
+        key: 'text',
+        label: 'Text',
+        items: [
+          { key: 'quote', label: 'Quote', icon: '<svg/>' },
+          { key: 'divider', label: 'Divider', icon: '<svg/>' },
+        ],
+      },
+      { key: 'list', label: 'List', items: [{ key: 'task-list', label: 'Checklist', icon: '<svg/>' }] },
+    ])
+    buildSlashMenu(
+      builder as never,
+      slashOptions({ runtime: createBlockRuntime({ labels: () => labels }) })
+    )
+    expect(builder.build().map((g) => [g.key, g.items.map((i) => i.key)])).toEqual([
+      ['text', ['quote', 'callout', 'divider']],
+      ['list', ['task-list', 'toggle']],
     ])
   })
 
@@ -616,6 +693,75 @@ describe('useBlockEditor', () => {
     // A press without a drag changes nothing.
     drag('left', 0)
     expect(e.handle().getMarkdown()).toBe('![](https://cdn.test/a.png#1200x800w400)')
+  })
+
+  it('opens a toggle by its button without reporting an edit, and by moving the caret into it', async () => {
+    const onChange = vi.fn()
+    const e = mountEditor({
+      defaultValue: '<details>\n<summary>Title</summary>\n\nBody\n\n</details>',
+      onChange,
+    })
+    await e.ready()
+    const toggle = () => e.root().querySelector('[data-slot="editor-toggle"]')!
+    const button = () => e.root().querySelector<HTMLElement>('[data-slot="editor-toggle-button"]')!
+    expect(toggle().hasAttribute('data-open')).toBe(false)
+    expect(button().getAttribute('aria-label')).toBe('Open or close')
+
+    act(() => void button().dispatchEvent(new MouseEvent('mousedown', { bubbles: true })))
+    expect(toggle().hasAttribute('data-open')).toBe(true)
+    expect(button().getAttribute('aria-expanded')).toBe('true')
+    act(() => void button().dispatchEvent(new MouseEvent('mousedown', { bubbles: true })))
+    expect(toggle().hasAttribute('data-open')).toBe(false)
+
+    // The caret entering the hidden content opens the toggle.
+    const view = e.view()
+    act(() => view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 10))))
+    expect(toggle().hasAttribute('data-open')).toBe(true)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(undo(view.state, view.dispatch)).toBe(false)
+  })
+
+  it('handles Enter and Backspace around a toggle summary', async () => {
+    const e = mountEditor({
+      defaultValue: '<details>\n<summary>Title</summary>\n\n</details>',
+    })
+    await e.ready()
+    const view = e.view()
+    const press = (key: string) => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+      let handled = false
+      act(() => {
+        handled = view.someProp('handleKeyDown', (handler) => handler(view, event)) ?? false
+      })
+      return handled
+    }
+    const caret = (pos: number) =>
+      act(() => view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, pos))))
+
+    // doc: toggle(0) > summary(1..7) "Title" > paragraph(8)
+    caret(7)
+    expect(press('Enter')).toBe(true)
+    expect(view.state.selection.from).toBe(9)
+    expect(view.state.doc.firstChild!.childCount).toBe(2)
+
+    // Backspace at the start of the first block goes back to the summary.
+    expect(press('Backspace')).toBe(true)
+    expect(view.state.selection.from).toBe(7)
+
+    // Backspace at the start of the summary unwraps the toggle.
+    caret(2)
+    expect(press('Backspace')).toBe(true)
+    expect(e.handle().getMarkdown()).toBe('Title')
+  })
+
+  it('turns a quote into a callout from a typed marker and switches its kind', async () => {
+    const e = mountEditor({ defaultValue: '> [!NOTE]\n> Careful.' })
+    await e.ready()
+    const view = e.view()
+    act(() => view.dispatch(view.state.tr.setNodeAttribute(0, 'kind', 'warning')))
+    expect(e.root().querySelector('blockquote')!.getAttribute('data-callout')).toBe('warning')
+    expect(e.handle().getMarkdown()).toBe('> [!WARNING]\n> Careful.')
+    expect(e.handle().getHTML()).toContain('<blockquote data-callout="warning">')
   })
 
   it('restores a draft and discards it back', async () => {

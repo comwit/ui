@@ -107,7 +107,7 @@
 [data-slot='block-editor'] .milkdown .ProseMirror > * + * {
   margin-top: var(--block-gap);
 }
-/* Rich blocks (table, code, image, file, divider) breathe a little more on both sides. */
+/* Rich blocks (table, code, image, file, callout, divider) breathe a little more on both sides. */
 [data-slot='block-editor']
   .milkdown
   .ProseMirror
@@ -116,6 +116,7 @@
     .milkdown-code-block,
     [data-slot='editor-image'],
     [data-slot='editor-file'],
+    blockquote[data-callout],
     hr
   )
   + *,
@@ -128,6 +129,7 @@
     .milkdown-code-block,
     [data-slot='editor-image'],
     [data-slot='editor-file'],
+    blockquote[data-callout],
     hr
   ) {
   margin-top: var(--block-gap-rich);
@@ -388,6 +390,122 @@
   color: var(--muted-foreground);
   text-decoration: line-through;
   text-decoration-color: color-mix(in srgb, currentColor 55%, transparent);
+}
+
+/* ── Callout ───────────────────────────────────────────────────────────── */
+/* A quote with a kind: a tinted panel with an icon in place of the bar. A press on the icon switches the kind. */
+[data-slot='block-editor'] .milkdown .ProseMirror blockquote[data-callout] {
+  position: relative;
+  padding: 0.75rem 1rem 0.75rem 2.75rem;
+  border: none;
+  border-radius: var(--block-radius);
+  background: var(--callout-surface);
+}
+[data-slot='block-editor'] .milkdown .ProseMirror blockquote[data-callout]::before {
+  content: '';
+  position: absolute;
+  top: 0.9rem;
+  left: 0.9rem;
+  width: 1.125rem;
+  height: 1.125rem;
+  background: var(--callout-ink);
+  -webkit-mask: var(--callout-icon) center / contain no-repeat;
+  mask: var(--callout-icon) center / contain no-repeat;
+  cursor: pointer;
+  transition: transform var(--block-fast) ease;
+}
+[data-slot='block-editor'] .milkdown .ProseMirror blockquote[data-callout]:active::before {
+  transform: scale(0.9);
+}
+[data-slot='block-editor']
+  .milkdown
+  .ProseMirror[contenteditable='false']
+  blockquote[data-callout]::before {
+  cursor: default;
+}
+[data-slot='block-editor'] .milkdown .ProseMirror blockquote[data-callout='note'] {
+  --callout-surface: var(--info-surface);
+  --callout-ink: var(--info-surface-foreground);
+  --callout-icon: url(data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%2024%2024%27%20fill=%27none%27%20stroke=%27black%27%20stroke-width=%272%27%20stroke-linecap=%27round%27%20stroke-linejoin=%27round%27%3E%3Ccircle%20cx=%2712%27%20cy=%2712%27%20r=%279%27/%3E%3Cpath%20d=%27M12%2011v5%27/%3E%3Cpath%20d=%27M12%207.5h.01%27/%3E%3C/svg%3E);
+}
+[data-slot='block-editor'] .milkdown .ProseMirror blockquote[data-callout='tip'] {
+  --callout-surface: var(--success-surface);
+  --callout-ink: var(--success-surface-foreground);
+  --callout-icon: url(data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%2024%2024%27%20fill=%27none%27%20stroke=%27black%27%20stroke-width=%272%27%20stroke-linecap=%27round%27%20stroke-linejoin=%27round%27%3E%3Cpath%20d=%27M9%2017.5h6%27/%3E%3Cpath%20d=%27M10%2021h4%27/%3E%3Cpath%20d=%27M12%203a6%206%200%200%200-3.6%2010.8c.4.3.6.8.6%201.2v.5h6V15c0-.4.2-.9.6-1.2A6%206%200%200%200%2012%203Z%27/%3E%3C/svg%3E);
+}
+[data-slot='block-editor'] .milkdown .ProseMirror blockquote[data-callout='important'] {
+  --callout-surface: var(--primary-surface);
+  --callout-ink: var(--primary);
+  --callout-icon: url(data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%2024%2024%27%20fill=%27none%27%20stroke=%27black%27%20stroke-width=%272%27%20stroke-linecap=%27round%27%20stroke-linejoin=%27round%27%3E%3Cpath%20d=%27M5%204.5h14a1.5%201.5%200%200%201%201.5%201.5v9a1.5%201.5%200%200%201-1.5%201.5h-8l-4.5%204v-4H5A1.5%201.5%200%200%201%203.5%2015V6A1.5%201.5%200%200%201%205%204.5Z%27/%3E%3Cpath%20d=%27M12%208v3%27/%3E%3Cpath%20d=%27M12%2013.5h.01%27/%3E%3C/svg%3E);
+}
+[data-slot='block-editor'] .milkdown .ProseMirror blockquote[data-callout='warning'] {
+  --callout-surface: var(--warning-surface);
+  --callout-ink: var(--warning-surface-foreground);
+  --callout-icon: url(data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%2024%2024%27%20fill=%27none%27%20stroke=%27black%27%20stroke-width=%272%27%20stroke-linecap=%27round%27%20stroke-linejoin=%27round%27%3E%3Cpath%20d=%27M10.3%204.2%202.6%2017.5a2%202%200%200%200%201.7%203h15.4a2%202%200%200%200%201.7-3L13.7%204.2a2%202%200%200%200-3.4%200Z%27/%3E%3Cpath%20d=%27M12%209.5v4%27/%3E%3Cpath%20d=%27M12%2017h.01%27/%3E%3C/svg%3E);
+}
+[data-slot='block-editor'] .milkdown .ProseMirror blockquote[data-callout='caution'] {
+  --callout-surface: var(--destructive-surface);
+  --callout-ink: var(--destructive-surface-foreground);
+  --callout-icon: url(data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%2024%2024%27%20fill=%27none%27%20stroke=%27black%27%20stroke-width=%272%27%20stroke-linecap=%27round%27%20stroke-linejoin=%27round%27%3E%3Cpath%20d=%27M8.3%203h7.4L21%208.3v7.4L15.7%2021H8.3L3%2015.7V8.3Z%27/%3E%3Cpath%20d=%27M12%208v5%27/%3E%3Cpath%20d=%27M12%2016.5h.01%27/%3E%3C/svg%3E);
+}
+
+/* ── Toggle ────────────────────────────────────────────────────────────── */
+/* A summary line with an open/close button in the marker column; the blocks below show while it is open. */
+[data-slot='block-editor'] .milkdown [data-slot='editor-toggle'] {
+  padding-left: 1.6em;
+}
+[data-slot='block-editor'] .milkdown [data-slot='editor-toggle'] > * + * {
+  margin-top: var(--block-gap-item);
+}
+[data-slot='block-editor']
+  .milkdown
+  [data-slot='editor-toggle']:not([data-open])
+  > :not([data-slot='editor-toggle-summary']) {
+  display: none;
+}
+[data-slot='block-editor'] .milkdown [data-slot='editor-toggle-summary'] {
+  position: relative;
+  min-height: 1.6em;
+}
+[data-slot='block-editor'] .milkdown [data-slot='editor-toggle-summary'][data-empty]::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--subtle-foreground);
+  pointer-events: none;
+}
+[data-slot='block-editor'] .milkdown [data-slot='editor-toggle-button'] {
+  position: absolute;
+  top: 0.05em;
+  left: -1.6em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5em;
+  height: 1.5em;
+  border-radius: calc(5px * var(--radius-scale, 1));
+  color: var(--foreground);
+  cursor: pointer;
+  user-select: none;
+  transition: background var(--duration-instant, 75ms) ease;
+}
+[data-slot='block-editor'] .milkdown [data-slot='editor-toggle-button']:hover {
+  background: var(--accent);
+}
+[data-slot='block-editor'] .milkdown [data-slot='editor-toggle-button']:focus-visible {
+  outline: var(--focus-ring-width, 2px) solid var(--ring);
+  outline-offset: 1px;
+}
+[data-slot='block-editor'] .milkdown [data-slot='editor-toggle-button'] svg {
+  width: 0.8em;
+  height: 0.8em;
+  transition: transform var(--block-fast) ease;
+}
+[data-slot='block-editor']
+  .milkdown
+  [data-slot='editor-toggle-button'][aria-expanded='true']
+  svg {
+  transform: rotate(90deg);
 }
 
 /* ── Tables ────────────────────────────────────────────────────────────── */

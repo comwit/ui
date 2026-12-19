@@ -27,6 +27,7 @@ export interface EditorPersistenceOptions extends Pick<
   | 'value'
   | 'onChange'
   | 'onSave'
+  | 'autosave'
   | 'saveDelay'
   | 'saveRetry'
   | 'onSaveStatusChange'
@@ -117,8 +118,14 @@ class PersistenceController {
     this.options = options
   }
 
-  private get autosave() {
+  /** Whether there is somewhere to save to. */
+  private get saves() {
     return typeof this.options.onSave === 'function'
+  }
+
+  /** Whether saves start by themselves (debounce, tab hide, unmount) or only from `save()`. */
+  private get automatic() {
+    return this.options.autosave !== false
   }
 
   private read(): string | null {
@@ -171,7 +178,7 @@ class PersistenceController {
 
   applyValue(value: string) {
     if (!this.attached) return
-    if (this.autosave && (this.dirty || this.inFlight)) return
+    if (this.saves && (this.dirty || this.inFlight)) return
     this.apply(value)
     this.saved = this.current
   }
@@ -189,7 +196,7 @@ class PersistenceController {
     if (this.beforeDraft !== null) this.setRestored(false)
     this.options.onChange?.(markdown)
     // Without onSave there is nothing to save: status stays 'saved' and drafts/leave warnings are inactive.
-    if (!this.autosave) return
+    if (!this.saves) return
     this.dirty = this.current !== this.saved
     this.storeDraft()
     if (!this.dirty) {
@@ -208,6 +215,7 @@ class PersistenceController {
   }
 
   private schedule() {
+    if (!this.automatic) return
     const now = Date.now()
     if (!this.pendingSince) this.pendingSince = now
     const delay = Math.max(
@@ -232,7 +240,7 @@ class PersistenceController {
   /** Starts a save if input is pending; resolves once nothing is left to save. */
   private run(): Promise<void> {
     this.cancelTimer()
-    if (!this.autosave) return Promise.resolve()
+    if (!this.saves) return Promise.resolve()
     if (this.inFlight) return this.inFlight.then(() => (this.dirty ? this.run() : undefined))
 
     // Pick up changes the engine applied without reporting them.
@@ -250,8 +258,9 @@ class PersistenceController {
       if (this.inFlight === flight) this.inFlight = null
     })
     this.inFlight = flight
-    // Input that arrived during the request is saved right after it, unless its own debounce is still running.
-    return flight.then(() => (this.dirty && !this.timer ? this.run() : undefined))
+    // Input that arrived during the request is saved right after it, unless its own debounce is still running
+    // or saving is manual (then it waits for the next `save()`).
+    return flight.then(() => (this.dirty && !this.timer && this.automatic ? this.run() : undefined))
   }
 
   private async saveWithRetry(): Promise<void> {
@@ -292,12 +301,14 @@ class PersistenceController {
     }
     this.dirty = this.current !== this.saved
     this.storeDraft()
-    this.setStatus(this.dirty ? (this.timer ? 'dirty' : 'saving') : 'saved')
+    // Input typed during the request: its debounce is still running, a manual save waits for `save()`, and
+    // otherwise the follow-up save starts right away.
+    this.setStatus(this.dirty ? (this.timer || !this.automatic ? 'dirty' : 'saving') : 'saved')
   }
 
   private restoreDraft() {
     const key = this.draftKey
-    if (!key || !this.autosave) return
+    if (!key || !this.saves) return
     const draft = readDraft(key)
     if (!draft) return
     // A different base means the server copy changed since the draft was typed: the draft is stale.
@@ -352,7 +363,7 @@ class PersistenceController {
 
   /** Whether leaving now could lose input: unsaved (including failed) or saving. */
   get atRisk() {
-    return this.autosave && (this.dirty || this.inFlight !== null)
+    return this.saves && (this.dirty || this.inFlight !== null)
   }
 }
 

@@ -59,6 +59,8 @@ export const uiText = {
     orderedList: 'Numbered list',
     taskList: 'Checklist',
     blockquote: 'Quote',
+    callout: 'Callout',
+    toggle: 'Toggle',
     codeBlock: 'Code block',
     link: 'Link',
     image: 'Image',
@@ -70,6 +72,8 @@ export const uiText = {
     apply: 'Apply',
     removeLink: 'Remove link',
     uploadingImages: (n: number) => (n === 1 ? 'Uploading 1 image…' : `Uploading ${n} images…`),
+    /** Toggle block: hint in an empty summary and the open/close button label. */
+    toggleBlock: { summary: 'Toggle', toggle: 'Open or close' },
     restoredDraft: 'Restored your unsaved changes.',
     discardDraft: 'Undo',
   },
@@ -95,6 +99,8 @@ export const uiText = {
       math: 'Math',
       image: 'Image',
       file: 'File',
+      callout: 'Callout',
+      toggle: 'Toggle',
     },
     toolbar: {
       bold: 'Bold',
@@ -117,6 +123,7 @@ export const uiText = {
       resize: 'Resize',
       onlyImages: 'Only image files can be uploaded',
     },
+    toggle: { summary: 'Toggle', toggle: 'Open or close' },
     attachment: {
       file: 'File',
       retry: 'Retry',

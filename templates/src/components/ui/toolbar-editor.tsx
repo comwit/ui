@@ -3,16 +3,23 @@
 import * as React from 'react'
 import { EditorContent, useEditorState } from '@tiptap/react'
 import type { EditorCommonProps, EditorHandle } from '@comwit/ui/editor'
-import { useTiptapMarkdownEditor, type TiptapEditor } from '@comwit/ui/editor/tiptap'
+import {
+  insertToggle,
+  toggleCallout,
+  useTiptapMarkdownEditor,
+  type TiptapEditor,
+} from '@comwit/ui/editor/tiptap'
 import {
   BoldIcon,
   CheckCircle2Icon,
+  ChevronRightIcon,
   Code2Icon,
   Columns3Icon,
   Heading1Icon,
   Heading2Icon,
   Heading3Icon,
   ImageIcon,
+  InfoIcon,
   ItalicIcon,
   Link2Icon,
   ListIcon,
@@ -43,6 +50,8 @@ export type ToolbarItem =
   | 'orderedList'
   | 'taskList'
   | 'blockquote'
+  | 'callout'
+  | 'toggle'
   | 'codeBlock'
   | 'link'
   | 'image'
@@ -54,7 +63,7 @@ export type ToolbarItem =
 const TOOLBAR_GROUPS: ToolbarItem[][] = [
   ['bold', 'italic', 'strike'],
   ['heading1', 'heading2', 'heading3'],
-  ['bulletList', 'orderedList', 'taskList', 'blockquote', 'codeBlock'],
+  ['bulletList', 'orderedList', 'taskList', 'toggle', 'blockquote', 'callout', 'codeBlock'],
   ['link', 'image', 'table'],
   ['undo', 'redo'],
 ]
@@ -119,6 +128,16 @@ const COMMANDS: Record<
     icon: QuoteIcon,
     run: (e) => e.chain().focus().toggleBlockquote().run(),
     active: (e) => e.isActive('blockquote'),
+  },
+  callout: {
+    icon: InfoIcon,
+    run: (e) => toggleCallout(e),
+    active: (e) => e.isActive('callout'),
+  },
+  toggle: {
+    icon: ChevronRightIcon,
+    run: (e) => insertToggle(e),
+    active: (e) => e.isActive('toggle'),
   },
   codeBlock: {
     icon: Code2Icon,
@@ -351,7 +370,7 @@ function Toolbar({
       role="toolbar"
       aria-label={uiText.editor.toolbar}
       data-slot="editor-toolbar"
-      className="flex flex-wrap items-center gap-1 border-b border-border p-1"
+      className="flex flex-wrap items-center gap-0.5 border-b border-border p-1"
     >
       {groups.map((group, index) => (
         <React.Fragment key={group[0]}>
@@ -403,6 +422,7 @@ function ToolbarEditor({
     placeholder,
     editable,
     attributes,
+    toggle: uiText.editor.toggleBlock,
   })
   React.useImperativeHandle(ref, () => handle, [handle])
 

@@ -116,6 +116,40 @@ return (
 )`,
       },
       {
+        name: 'ManualSave',
+        description:
+          'autosave={false} saves only when save() is called. The save status still follows the unsaved input, so a Save button knows when it has work to do.',
+        renderFn: `const editor = React.useRef<EditorHandle>(null)
+const [status, setStatus] = React.useState<EditorSaveStatus>('saved')
+return (
+  <div className="grid w-full max-w-2xl gap-3">
+    <${Component}
+      ref={editor}
+      aria-label="Meeting notes"
+      defaultValue={MEETING_NOTES}
+      autosave={false}
+      warnOnLeave
+      onSave={async () => {
+        await wait(700)
+      }}
+      onSaveStatusChange={setStatus}
+    />
+    <div className="flex items-center justify-between gap-3">
+      <span role="status" className="text-body-sm text-muted-foreground">
+        {SAVE_LABELS[status]}
+      </span>
+      <Button
+        size="sm"
+        disabled={status === 'saved' || status === 'saving'}
+        onClick={() => void editor.current?.save().catch(() => {})}
+      >
+        Save
+      </Button>
+    </div>
+  </div>
+)`,
+      },
+      {
         name: 'LocalDraft',
         description:
           'draftKey keeps unsaved input in localStorage. Saving always fails here: type something, then reload the page to get it back.',

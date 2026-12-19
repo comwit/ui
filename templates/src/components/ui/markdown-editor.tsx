@@ -45,6 +45,7 @@ function MarkdownEditor({
     placeholder,
     editable,
     attributes,
+    toggle: uiText.editor.toggleBlock,
   })
   React.useImperativeHandle(ref, () => handle, [handle])
 

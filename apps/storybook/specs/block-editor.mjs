@@ -47,6 +47,19 @@ Keep paragraphs short. Use **bold** for the one thing to remember, *italics* for
 
 > Write the announcement first. If it is hard to write, the feature is not ready.
 
+> [!TIP]
+> Click the icon to switch between note, tip, important, warning and caution.
+
+<details>
+<summary>Why we write the announcement first</summary>
+
+It forces the question of who the change is for. A toggle keeps **any block** inside.
+
+- Lists
+- Code, tables and images
+
+</details>
+
 ### Lists
 
 - Plan in weekly cycles
@@ -149,7 +162,7 @@ export const specs = [
       {
         name: 'Blocks',
         description:
-          'Every block in one document: headings, inline marks, quote, lists, checklist, divider, table, code, an image with a caption (drag its edges to resize) and a file.',
+          'Every block in one document: headings, inline marks, quote, callout, toggle, lists, checklist, divider, table, code, an image with a caption (drag its edges to resize) and a file.',
         render: `<div className="w-full max-w-2xl">
   <BlockEditor aria-label="Product handbook" defaultValue={ALL_BLOCKS} />
 </div>`,

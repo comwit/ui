@@ -256,6 +256,50 @@ describe('useEditorPersistence', () => {
     expect(onSave).toHaveBeenCalledTimes(3)
   })
 
+  it('saves only on save() when autosave is off, and still tracks unsaved input', async () => {
+    const first = deferred()
+    const onSave = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue(undefined)
+    const { hook, type, advance } = setup({
+      defaultValue: '',
+      onSave,
+      autosave: false,
+      draftKey: 'doc',
+      warnOnLeave: true,
+    })
+
+    await type('a')
+    await advance(60_000)
+    await act(async () => void window.dispatchEvent(new Event('pagehide')))
+    expect(onSave).not.toHaveBeenCalled()
+    expect(hook.result.current.status).toBe('dirty')
+    expect(JSON.parse(localStorage.getItem('doc')!).content).toBe('a')
+    const unload = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(unload)
+    expect(unload.defaultPrevented).toBe(true)
+
+    // Input typed while the manual save is in flight waits for the next save().
+    let saving!: Promise<void>
+    act(() => void (saving = hook.result.current.save()))
+    expect(hook.result.current.status).toBe('saving')
+    await type('ab')
+    await act(async () => {
+      first.resolve()
+      await saving
+    })
+    expect(onSave).toHaveBeenCalledTimes(1)
+    expect(onSave).toHaveBeenLastCalledWith('a')
+    expect(hook.result.current.status).toBe('dirty')
+
+    await act(() => hook.result.current.save())
+    expect(onSave).toHaveBeenLastCalledWith('ab')
+    expect(hook.result.current.status).toBe('saved')
+    expect(localStorage.getItem('doc')).toBeNull()
+
+    await type('abc')
+    hook.unmount()
+    expect(onSave).toHaveBeenCalledTimes(2)
+  })
+
   it('applies an external value only while nothing is unsaved', async () => {
     const onSave = vi.fn()
     const { engine, hook, type, advance } = setup({ defaultValue: 'a', onSave, saveDelay: 10 })

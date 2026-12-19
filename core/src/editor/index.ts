@@ -35,3 +35,14 @@ export {
   validateAttachment,
 } from './file-meta'
 export type { AttachmentValidation, FileTone } from './file-meta'
+
+// ── Block markdown conventions: callouts (`> [!NOTE]`) and toggles (`<details>`).
+export {
+  CALLOUT_KINDS,
+  calloutMarker,
+  isCalloutKind,
+  nextCalloutKind,
+  parseCalloutMarker,
+} from './callout'
+export type { CalloutKind } from './callout'
+export { TOGGLE_CLOSE, buildToggleOpen, isToggleClose, parseToggleOpen } from './toggle'

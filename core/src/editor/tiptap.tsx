@@ -30,9 +30,12 @@ import { buildImageFrag } from './image-frag'
 import { normalizeImageUpload, readIntrinsicSize } from './image'
 import { useEditorPersistence, type EditorPersistence } from './persistence'
 import { pickFiles } from './pick-files'
+import { Callout, EXTERNAL_META, Toggle, ToggleSummary } from './tiptap-blocks'
 import type { EditorCommonProps, EditorHandle } from './types'
 
 export type { Editor as TiptapEditor } from '@tiptap/react'
+export { Callout, Toggle, ToggleSummary, insertToggle, toggleCallout } from './tiptap-blocks'
+export type { ToggleOptions } from './tiptap-blocks'
 
 // The extensions above register their commands (toggleBold, setLink, toggleTaskList, insertTable, undo, …)
 // and `editor.getMarkdown()` through @tiptap/core module augmentation. Value imports disappear from the
@@ -46,8 +49,6 @@ export type { TaskItemOptions, TaskListOptions } from '@tiptap/extension-list'
 export type { TableKitOptions } from '@tiptap/extension-table'
 export type { MarkdownExtensionOptions } from '@tiptap/markdown'
 
-/** Transaction meta marking content applied from outside (external value, draft, server merge). */
-const EXTERNAL_META = 'comwitExternalContent'
 
 // ── Image upload placeholders ─────────────────────────────────────────────
 // A pending upload is a widget decoration, not a node, so the markdown never contains a temporary URL and
@@ -116,16 +117,19 @@ export interface MarkdownExtensionsOptions {
   placeholder?: string | (() => string)
   /** GitHub-flavored markdown tables. Default true. */
   table?: boolean
+  /** Text of the toggle block: the hint in an empty summary and the open/close button label. */
+  toggle?: { summary?: string; toggle?: string }
 }
 
 /**
  * The extension set the markdown editors use: StarterKit (without underline), links, images, task lists,
- * optional tables, markdown parsing/serialization and image upload placeholders. Useful on its own for
+ * optional tables, callouts, toggles, markdown parsing/serialization and image upload placeholders. Useful on its own for
  * converting markdown with a headless `new Editor()`.
  */
 export function createMarkdownExtensions({
   placeholder,
   table = true,
+  toggle,
 }: MarkdownExtensionsOptions = {}): AnyExtension[] {
   return [
     StarterKit.configure({
@@ -144,6 +148,12 @@ export function createMarkdownExtensions({
     TaskList,
     TaskItem.configure({ nested: true }),
     ...(table ? [TableKit.configure({ table: { resizable: false } })] : []),
+    Callout,
+    ToggleSummary,
+    Toggle.configure({
+      summaryPlaceholder: toggle?.summary ?? '',
+      toggleLabel: toggle?.toggle ?? '',
+    }),
     Markdown,
     ImageUploadPlaceholder,
   ]
@@ -201,6 +211,8 @@ export interface UseTiptapMarkdownEditorOptions extends Omit<
   attributes?: Record<string, string>
   /** GitHub-flavored markdown tables. Read on mount. Default true. */
   table?: boolean
+  /** Text of the toggle block: hint in an empty summary, open/close button label. Read on mount. */
+  toggle?: { summary?: string; toggle?: string }
 }
 
 export interface TiptapMarkdownEditor extends Pick<
@@ -226,7 +238,14 @@ const ROLE_ATTRIBUTES = { role: 'textbox', 'aria-multiline': 'true' }
 export function useTiptapMarkdownEditor(
   options: UseTiptapMarkdownEditorOptions = {}
 ): TiptapMarkdownEditor {
-  const { defaultValue = '', placeholder, editable = true, attributes, table = true } = options
+  const {
+    defaultValue = '',
+    placeholder,
+    editable = true,
+    attributes,
+    table = true,
+    toggle,
+  } = options
   const optionsRef = React.useRef(options)
   optionsRef.current = options
   const notifyRef = React.useRef<() => void>(() => {})
@@ -236,7 +255,7 @@ export function useTiptapMarkdownEditor(
   const placeholderRef = React.useRef(placeholder)
   placeholderRef.current = placeholder
   const [extensions] = React.useState(() =>
-    createMarkdownExtensions({ placeholder: () => placeholderRef.current ?? '', table })
+    createMarkdownExtensions({ placeholder: () => placeholderRef.current ?? '', table, toggle })
   )
 
   // Option objects compare by reference in useEditor; keep them stable unless the attributes change.

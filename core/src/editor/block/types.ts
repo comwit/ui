@@ -21,8 +21,8 @@ export interface BlockEditorFeatures {
 }
 
 /**
- * One "/" menu entry. Built-in keys: text, h1–h6, quote, divider (group `text`); bullet-list, ordered-list,
- * task-list (group `list`); code, table, math, image, file (group `advanced`).
+ * One "/" menu entry. Built-in keys: text, h1–h6, quote, callout, divider (group `text`); bullet-list,
+ * ordered-list, task-list, toggle (group `list`); code, table, math, image, file (group `advanced`).
  */
 export interface SlashItem {
   key: string

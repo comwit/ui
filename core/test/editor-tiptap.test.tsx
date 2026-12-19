@@ -42,6 +42,12 @@ describe('markdown round trip', () => {
     '[report.pdf](https://cdn.test/report.pdf "cw-file:application/pdf:52133")',
     '---',
     'line one  \nline two',
+    '> [!NOTE]\n> Useful **information**.',
+    '> [!WARNING]\n>\n> - one\n> - two',
+    '> [!TIP]',
+    '<details>\n<summary>Release notes &amp; fixes</summary>\n\nHidden **content**\n\n- a\n- b\n\n</details>',
+    '<details>\n<summary>Outer</summary>\n\n<details>\n<summary>Inner</summary>\n\nDeep\n\n</details>\n\n</details>\n\nafter',
+    'before\n\n<details>\n<summary>With code</summary>\n\n```html\n</details>\n```\n\n</details>',
   ]
   it.each(canonical)('keeps %j', (markdown) => {
     expect(roundTrip(markdown)).toBe(markdown)
@@ -77,6 +83,30 @@ describe('markdown round trip', () => {
   ]
   it.each(normalized)('normalizes %j to %j', (input, output) => {
     expect(roundTrip(input)).toBe(output)
+  })
+
+  it('reads callouts and toggles as blocks', () => {
+    const editor = headless(
+      '> [!caution]\n> Careful.\n\n<details open>\n<summary>A &lt;b&gt; title</summary>\n\nBody\n\n</details>'
+    )
+    const [callout, toggle] = editor.getJSON().content!
+    expect(callout).toMatchObject({ type: 'callout', attrs: { kind: 'caution' } })
+    expect(toggle).toMatchObject({ type: 'toggle', attrs: { open: false } })
+    expect(toggle!.content![0]).toEqual({
+      type: 'toggleSummary',
+      content: [{ type: 'text', text: 'A <b> title' }],
+    })
+    expect(editor.getMarkdown()).toBe(
+      '> [!CAUTION]\n> Careful.\n\n<details>\n<summary>A &lt;b&gt; title</summary>\n\nBody\n\n</details>'
+    )
+    editor.destroy()
+  })
+
+  it('keeps a quote that only starts with marker text as a quote', () => {
+    const editor = headless('> \\[!NOTE\\] is not a callout')
+    expect(editor.getJSON().content![0]!.type).toBe('blockquote')
+    expect(editor.getMarkdown()).toBe('> \\[!NOTE\\] is not a callout')
+    editor.destroy()
   })
 
   it('drops raw HTML tags but keeps their text', () => {

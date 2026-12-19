@@ -31,6 +31,19 @@ await atlas.features.enable('search-v2', { workspace: 'acme' })
 
 > Turning the flag off rolls a workspace back. Drafts and saved searches are kept.
 
+> [!WARNING]
+> Do not enable the flag for workspaces on the legacy plan before March 11.
+
+<details>
+<summary>How the rollout order was chosen</summary>
+
+Regions go in order of support coverage, so someone is awake when a workspace switches.
+
+- Asia Pacific first: the smallest fleet
+- Americas last: the largest
+
+</details>
+
 ![](/examples/atlas-dashboard.svg#1280x720w560 "The new dashboard")
 
 [atlas-2.0-press-kit.pdf](/examples/atlas-2.0-press-kit.pdf "cw-file:application/pdf:2483120")`

@@ -48,10 +48,10 @@ import { fade, fly } from '@comwit/ui/motion'
 
 Every editor reads and writes a markdown string. The engines are optional peer dependencies, loaded only by their own subpath, so the main entry never pulls an editor in:
 
-- `@comwit/ui/editor`: engine-free pieces. `EditorCommonProps`/`EditorHandle`, `useEditorPersistence` (real-input tracking, debounced `onSave` with retries, serialized saves, three-way merge of what the server stored, flush on hide/unmount, leave warning, localStorage drafts), `mergeConcurrentText`, and the attachment convention: image size fragments (`![](url#WxH;srcset=… "caption")`, `parseImageFrag`/`buildImageFrag`) and file links (`[name](url "cw-file:<mime>:<size>")`).
-- `@comwit/ui/editor/tiptap`: `useTiptapMarkdownEditor` on [Tiptap](https://tiptap.dev) with `@tiptap/markdown` (install the `@tiptap/*` peers).
-- `@comwit/ui/editor/block`: `useBlockEditor` on [Milkdown](https://milkdown.dev) Crepe: slash menu, block handle, image and file blocks with upload states, `@` mentions (install `@milkdown/crepe`, `@milkdown/kit`, `@codemirror/language` and `@lezer/highlight`).
-- `@comwit/ui/markdown`: engine-free helpers the viewer pairs with [react-markdown](https://github.com/remarkjs/react-markdown) to render stored markdown: image sizes and captions, attachment links, figures. Usable in server components.
+- `@comwit/ui/editor`: engine-free pieces. `EditorCommonProps`/`EditorHandle`, `useEditorPersistence` (real-input tracking, debounced `onSave` with retries or manual saves with `autosave: false`, serialized saves, three-way merge of what the server stored, flush on hide/unmount, leave warning, localStorage drafts), `mergeConcurrentText`, and the markdown conventions: image size fragments (`![](url#WxH;srcset=… "caption")`, `parseImageFrag`/`buildImageFrag`), file links (`[name](url "cw-file:<mime>:<size>")`), callouts (`> [!NOTE]`, `parseCalloutMarker`) and toggles (`<details>` with a plain-text `<summary>`, `parseToggleOpen`/`buildToggleOpen`).
+- `@comwit/ui/editor/tiptap`: `useTiptapMarkdownEditor` on [Tiptap](https://tiptap.dev) with `@tiptap/markdown`, plus the `Callout` and `Toggle` nodes with `toggleCallout(editor)` and `insertToggle(editor)` (install the `@tiptap/*` peers).
+- `@comwit/ui/editor/block`: `useBlockEditor` on [Milkdown](https://milkdown.dev) Crepe: slash menu, block handle, callouts, toggles, image and file blocks with upload states, `@` mentions (install `@milkdown/crepe`, `@milkdown/kit`, `@codemirror/language` and `@lezer/highlight`).
+- `@comwit/ui/markdown`: engine-free helpers the viewer pairs with [react-markdown](https://github.com/remarkjs/react-markdown) to render stored markdown: image sizes and captions, attachment links, figures, and `remarkMarkdownBlocks` for callouts and toggles. Usable in server components.
 
 Styled `ToolbarEditor`, `MarkdownEditor`, `BlockEditor` and `MarkdownViewer` live in `@comwit/ui-templates`.
 

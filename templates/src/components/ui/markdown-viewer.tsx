@@ -5,6 +5,7 @@ import { DownloadIcon } from '@comwit/ui/icons'
 import {
   markdownNodeText,
   rehypeMarkdownFigures,
+  remarkMarkdownBlocks,
   resolveMarkdownImage,
   resolveMarkdownLink,
   type MarkdownFileLink,
@@ -206,12 +207,13 @@ const linkFor = cached(createLink)
 const imageFor = cached(createImage)
 const tableFor = cached(createTable)
 
-const remarkPlugins: Options['remarkPlugins'] = [remarkGfm]
+const remarkPlugins: Options['remarkPlugins'] = [remarkGfm, remarkMarkdownBlocks]
 
 /**
  * Renders stored markdown (GFM) for reading, in the same typography as the editors. Images follow the
  * attachment convention (intrinsic size, resized width, srcset, caption), `cw-file:` links become file cards,
- * and external links open in a new tab. Raw HTML is not rendered. Usable in server components.
+ * `> [!NOTE]` quotes become callouts, `<details>` blocks become toggles, and external links open in a new
+ * tab. Other raw HTML is not rendered. Usable in server components.
  *
  * ```tsx
  * <MarkdownViewer value={post.body} />

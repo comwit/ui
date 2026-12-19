@@ -8,15 +8,18 @@ import { insert } from '@milkdown/kit/utils'
 
 import { attachmentAccept } from '../file-meta'
 import { pickFiles } from '../pick-files'
+import { insertCallout } from './callout'
 import { lightCodeTheme } from './code-theme'
 import { FILE_NODE } from './file-schema'
-import { imageIconSvg, paperclipIconSvg } from './icons'
+import { calloutIconSvg, imageIconSvg, paperclipIconSvg, toggleIconSvg } from './icons'
 import { IMAGE_NODE } from './image-schema'
 import type { BlockEditorLabels } from './labels'
+import { configureBlockWriter } from './markdown-blocks'
 import { blockPlugins } from './plugins'
 import type { BlockRuntime } from './runtime'
 import { blockRuntimeCtx } from './runtime'
 import type { BlockEditorFeatures, SlashItem } from './types'
+import { insertToggle } from './toggle'
 import { positionAfter, startFileUpload, startImageUpload } from './uploads'
 
 export type { BlockEditorFeatures, SlashItem, SlashItemActions } from './types'
@@ -107,6 +110,31 @@ export function buildSlashMenu(builder: MenuBuilder, options: BlockEngineOptions
       if (item.onRun) runs.set(item.key, item.onRun)
     }
   }
+
+  // Callout sits with quote, toggle with the lists.
+  const addBlockItem = (
+    after: string,
+    item: Pick<SlashItem, 'key' | 'label' | 'icon'>,
+    run: (ctx: Ctx) => void
+  ) => {
+    const index = defaults.findIndex((entry) => entry.key === after)
+    const anchor = defaults[index]
+    if (!anchor) return
+    defaults.splice(index + 1, 0, { ...item, group: anchor.group, groupLabel: anchor.groupLabel })
+    runs.set(item.key, (ctx) => {
+      runtime.markInput()
+      clearSlashQuery(ctx)
+      run(ctx)
+    })
+  }
+  addBlockItem('quote', { key: 'callout', label: labels.slash.callout, icon: calloutIconSvg }, (ctx) =>
+    insertCallout(ctx, view(ctx))
+  )
+  addBlockItem(
+    'task-list',
+    { key: 'toggle', label: labels.slash.toggle, icon: toggleIconSvg },
+    (ctx) => insertToggle(ctx, view(ctx))
+  )
 
   const advanced = labels.slash.advancedGroup
   const addUploadItem = (key: 'image' | 'file', label: string, icon: string) => {
@@ -230,6 +258,7 @@ export function createBlockEngine(options: BlockEngineOptions): Crepe {
   crepe.editor
     .config((ctx) => {
       ctx.set(blockRuntimeCtx.key, options.runtime)
+      configureBlockWriter(ctx)
       ctx.update(editorViewOptionsCtx, (prev) => ({
         ...prev,
         attributes: { role: 'textbox', 'aria-multiline': 'true', ...options.attributes },

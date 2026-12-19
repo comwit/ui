@@ -86,7 +86,15 @@ describe('ToolbarEditor template', () => {
   it('shows every button by default and none while read-only', async () => {
     const editable = render(<ToolbarEditor defaultValue="a" />)
     await tiptap(editable.container)
-    expect(within(editable.getByRole('toolbar')).getAllByRole('button')).toHaveLength(16)
+    const toolbar = within(editable.getByRole('toolbar'))
+    expect(toolbar.getAllByRole('button')).toHaveLength(18)
+
+    // The callout and toggle buttons insert their blocks.
+    const editing = await tiptap(editable.container)
+    act(() => void fireEvent.click(toolbar.getByRole('button', { name: 'Toggle' })))
+    act(() => void editing.commands.insertContent('Title'))
+    expect(editing.getMarkdown()).toContain('<details>\n<summary>Title</summary>')
+    expect(editable.container.querySelector('[data-slot="editor-toggle"][data-open]')).not.toBeNull()
     editable.unmount()
 
     const readOnly = render(<ToolbarEditor defaultValue="a" editable={false} />)

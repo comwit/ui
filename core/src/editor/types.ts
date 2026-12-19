@@ -2,7 +2,8 @@ import type { ImageUploadResult } from './image'
 
 /**
  * Where the editor content stands against `onSave`:
- * `saved` nothing pending, `dirty` unsaved input waiting for the debounce, `saving` a request in flight,
+ * `saved` nothing pending, `dirty` unsaved input (waiting for the debounce, or for `save()` when
+ * `autosave` is off), `saving` a request in flight,
  * `error` every retry failed (the next input or `save()` tries again).
  */
 export type EditorSaveStatus = 'saved' | 'dirty' | 'saving' | 'error'
@@ -20,9 +21,15 @@ export interface EditorCommonProps {
   onChange?: (markdown: string) => void
   /**
    * Persists the markdown. Returning a string declares what the server stored (possibly merged); the editor
-   * reconciles it with input typed meanwhile. Without `onSave` autosave is off and only `onChange` runs.
+   * reconciles it with input typed meanwhile. Without `onSave` nothing is saved and only `onChange` runs.
    */
   onSave?: (markdown: string) => void | string | Promise<void | string>
+  /**
+   * Whether `onSave` runs by itself: after a pause in typing, when the tab hides and on unmount. Default
+   * true. With `false` it runs only when `save()` is called (a Save button, a shortcut); the save status,
+   * `draftKey` and `warnOnLeave` work the same, so unsaved input is still tracked, kept and warned about.
+   */
+  autosave?: boolean
   /** Debounce before `onSave`, in ms. Default 800. */
   saveDelay?: number
   /** Retries after a failed `onSave`, with exponential backoff. Default 3. */

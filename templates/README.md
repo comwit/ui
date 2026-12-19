@@ -173,9 +173,9 @@ Three editors read and write a markdown string, and a viewer renders it. Each is
 
 | Item              | Component        | Built on                                                           | Editing                                                                    |
 | ----------------- | ---------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| `toolbar-editor`  | `ToolbarEditor`  | [Tiptap](https://tiptap.dev)                                       | Formatting toolbar                                                         |
+| `toolbar-editor`  | `ToolbarEditor`  | [Tiptap](https://tiptap.dev)                                       | Formatting toolbar, with callout and toggle buttons                        |
 | `markdown-editor` | `MarkdownEditor` | [Tiptap](https://tiptap.dev)                                       | Markdown shortcuts as you type, no toolbar                                 |
-| `block-editor`    | `BlockEditor`    | [Milkdown](https://milkdown.dev) Crepe                             | `/` menu, draggable blocks, image and file blocks, `@` mentions            |
+| `block-editor`    | `BlockEditor`    | [Milkdown](https://milkdown.dev) Crepe                             | `/` menu, draggable blocks, callouts, toggles, image and file blocks       |
 | `markdown-viewer` | `MarkdownViewer` | [react-markdown](https://github.com/remarkjs/react-markdown) (GFM) | Read-only rendering in the editors' typography; works in server components |
 
 ```bash
@@ -190,6 +190,7 @@ The three editors share these props (`EditorCommonProps` from `@comwit/ui/editor
 | `value`              | Newer markdown from outside, applied only while nothing is unsaved.                                                                      |
 | `onChange`           | Markdown after user input; never called for loading or normalizing.                                                                      |
 | `onSave`             | Turns on autosave. Called after `saveDelay` ms (800) with retries (`saveRetry`, 3); one save at a time.                                  |
+| `autosave`           | `false` saves only when `save()` is called (a Save button); the save status, drafts and the leave warning keep working.                  |
 | `onSaveStatusChange` | `'saved'`, `'dirty'`, `'saving'` or `'error'`.                                                                                           |
 | `draftKey`           | Keeps unsaved input in localStorage and restores it, with an undo notice, on the next mount unless the saved document changed meanwhile. |
 | `warnOnLeave`        | Warns before the page unloads while input is unsaved.                                                                                    |
@@ -210,7 +211,16 @@ If `onSave` returns a string, it is taken as what the server stored, and input t
 />
 ```
 
-`MarkdownViewer` renders what the editors save, including sized images with captions and attachment cards. Raw HTML is not rendered. `components` replaces how tags render, and `highlight` takes a rehype plugin for code blocks:
+All four share the block conventions below, written in plain markdown so other renderers still show them sensibly:
+
+| Block      | Markdown                                                                 | In the editors                                                                                     |
+| ---------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| Callout    | `> [!NOTE]` on the first line of a quote (TIP, IMPORTANT, WARNING, CAUTION) | A tinted panel with an icon. Click the icon to switch the kind, or type `[!note] ` at the start of a quote. |
+| Toggle     | `<details>` + `<summary>Title</summary>`, a blank line, markdown, `</details>` | A summary line with an open/close button and any blocks inside. Opening or closing is not an edit.  |
+| Image      | `![](url#WxHwPX "caption")`                                              | `BlockEditor`: drag either edge to resize, type a caption.                                          |
+| Attachment | `[name](url "cw-file:<mime>:<size>")`                                    | `BlockEditor`: a file card with upload progress, retry and remove.                                  |
+
+`MarkdownViewer` renders what the editors save, including sized images with captions, attachment cards, callouts and toggles (as native `<details>`, no script). Other raw HTML is not rendered. `components` replaces how tags render, and `highlight` takes a rehype plugin for code blocks:
 
 ```tsx
 import rehypeHighlight from 'rehype-highlight'

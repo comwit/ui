@@ -59,6 +59,8 @@ export const uiText = {
     orderedList: '번호 목록',
     taskList: '체크리스트',
     blockquote: '인용',
+    callout: '콜아웃',
+    toggle: '토글',
     codeBlock: '코드 블록',
     link: '링크',
     image: '이미지',
@@ -70,6 +72,7 @@ export const uiText = {
     apply: '적용',
     removeLink: '링크 삭제',
     uploadingImages: (n: number) => `이미지 ${n}개 올리는 중…`,
+    toggleBlock: { summary: '토글', toggle: '열기 또는 닫기' },
     restoredDraft: '저장되지 않은 내용을 복구했어요.',
     discardDraft: '되돌리기',
   },
@@ -95,6 +98,8 @@ export const uiText = {
       math: '수식',
       image: '이미지',
       file: '파일',
+      callout: '콜아웃',
+      toggle: '토글',
     },
     toolbar: {
       bold: '굵게',
@@ -117,6 +122,7 @@ export const uiText = {
       resize: '크기 조절',
       onlyImages: '이미지 파일만 올릴 수 있어요',
     },
+    toggle: { summary: '토글', toggle: '열기 또는 닫기' },
     attachment: {
       file: '파일',
       retry: '다시 시도',
