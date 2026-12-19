@@ -12,8 +12,52 @@ import { dirname, join, basename } from 'node:path'
 const here = dirname(fileURLToPath(import.meta.url)) // packages/ui/cli/scripts
 const tplSrc = join(here, '..', '..', 'templates', 'src') // packages/ui/templates/src
 const outDir = join(here, '..', 'registry') // packages/ui/cli/registry
+const corePkg = JSON.parse(readFileSync(join(here, '..', '..', 'core', 'package.json'), 'utf8'))
 
 const IGNORE_NPM = new Set(['react', 'react-dom'])
+
+// Optional peers of @comwit/ui that each engine subpath imports. A template that imports the subpath needs
+// them installed, and only that template: a project without an editor never gets an editor engine.
+// Keep in sync with the external imports under core/src/editor and core/src/markdown.
+const SUBPATH_PEERS = {
+  '@comwit/ui/editor': [],
+  '@comwit/ui/editor/tiptap': [
+    '@tiptap/extension-image',
+    '@tiptap/extension-link',
+    '@tiptap/extension-list',
+    '@tiptap/extension-placeholder',
+    '@tiptap/extension-table',
+    '@tiptap/markdown',
+    '@tiptap/pm',
+    '@tiptap/react',
+    '@tiptap/starter-kit',
+  ],
+  '@comwit/ui/editor/block': [
+    '@codemirror/language',
+    '@lezer/highlight',
+    '@milkdown/crepe',
+    '@milkdown/kit',
+  ],
+  '@comwit/ui/markdown': [],
+}
+for (const [subpath, peers] of Object.entries(SUBPATH_PEERS)) {
+  if (!corePkg.exports[`.${subpath.slice('@comwit/ui'.length)}`])
+    throw new Error(`SUBPATH_PEERS: ${subpath} is not exported by @comwit/ui`)
+  for (const peer of peers)
+    if (!corePkg.peerDependencies?.[peer])
+      throw new Error(`SUBPATH_PEERS: ${peer} (${subpath}) is not a peer of @comwit/ui`)
+}
+/** npm packages an import needs: the package itself plus the peers of an @comwit/ui engine subpath. */
+function npmDepsOf(spec) {
+  const p = pkgName(spec)
+  if (IGNORE_NPM.has(p)) return []
+  if (p === '@comwit/ui' && /^@comwit\/ui\/(?:editor|markdown)\b/.test(spec)) {
+    const peers = SUBPATH_PEERS[spec]
+    if (!peers) throw new Error(`${spec}: add its peers to SUBPATH_PEERS in build-registry.mjs`)
+    return [p, ...peers]
+  }
+  return [p]
+}
 
 // Framework dependencies used by router variants in src/routers/route-boundary.<variant>.tsx.
 // Detected frameworks already exist in the consumer project; record them as framework metadata without installing them.
@@ -42,12 +86,13 @@ function pkgName(spec) {
 }
 // Read actual import/export statements at line starts, excluding usage examples in comments.
 // Treating an example alias as an npm dependency would produce an invalid pnpm add @/components command.
+// Side-effect imports (`import './block-editor.css'`) count too.
 function parseImports(content) {
   const code = content
     .replace(/\/\*[\s\S]*?\*\//g, '') // Block comments.
     .replace(/^[ \t]*\/\/.*$/gm, '') // Line comments.
   const specs = []
-  const re = /^[ \t]*(?:import|export)\b[^;]*?from\s+["']([^"']+)["']/gm
+  const re = /^[ \t]*(?:(?:import|export)\b[^;'"]*?from\s+|import\s+)["']([^"']+)["']/gm
   let m
   while ((m = re.exec(code))) if (!m[1].startsWith('@/')) specs.push(m[1])
   return specs
@@ -55,23 +100,26 @@ function parseImports(content) {
 
 const items = []
 
-// 1) components/ui/*.tsx → type "ui"
+// 1) components/ui/*.tsx → type "ui". A stylesheet the component imports (./block-editor.css) ships as one of
+// its files, after the component itself.
 const uiDir = join(tplSrc, 'components', 'ui')
 for (const file of readdirSync(uiDir).filter((f) => f.endsWith('.tsx'))) {
   const name = basename(file, '.tsx')
   const content = readFileSync(join(uiDir, file), 'utf8')
   const deps = new Set()
   const registryDeps = new Set()
+  const files = [{ path: `components/ui/${file}`, content }]
   for (const s of parseImports(content)) {
-    if (s.startsWith('./'))
+    if (s.startsWith('./') && s.endsWith('.css')) {
+      const css = s.slice(2)
+      if (!existsSync(join(uiDir, css))) throw new Error(`components/ui/${file}: ${s} is missing`)
+      files.push({ path: `components/ui/${css}`, content: readFileSync(join(uiDir, css), 'utf8') })
+    } else if (s.startsWith('./'))
       registryDeps.add(s.slice(2)) // Sibling UI components.
     else if (s.startsWith('../../lib/')) registryDeps.add(basename(s))
     else if (s.startsWith('../../hooks/')) registryDeps.add(basename(s))
     else if (s.startsWith('.')) continue
-    else {
-      const p = pkgName(s)
-      if (!IGNORE_NPM.has(p)) deps.add(p)
-    }
+    else for (const d of npmDepsOf(s)) deps.add(d)
   }
   for (const extra of EXTRA_REGISTRY_DEPS[name] ?? []) registryDeps.add(extra)
   items.push({
@@ -79,7 +127,7 @@ for (const file of readdirSync(uiDir).filter((f) => f.endsWith('.tsx'))) {
     type: 'ui',
     dependencies: [...deps].sort(),
     registryDependencies: [...registryDeps].sort(),
-    files: [{ path: `components/ui/${file}`, content }],
+    files,
   })
 }
 
@@ -102,7 +150,7 @@ function routerVariant(name, file) {
       const p = pkgName(s)
       if (IGNORE_NPM.has(p)) continue
       if (Object.values(ROUTER_VARIANTS).includes(p)) framework = p
-      else deps.add(p)
+      else for (const d of npmDepsOf(s)) deps.add(d)
     }
   }
   return {
@@ -152,10 +200,7 @@ function fileItem(name, relPath, type) {
     else if (s.startsWith('./'))
       registryDeps.add(basename(s)) // Sibling library or hook.
     else if (s.startsWith('.')) continue
-    else {
-      const p = pkgName(s)
-      if (!IGNORE_NPM.has(p)) deps.add(p)
-    }
+    else for (const d of npmDepsOf(s)) deps.add(d)
   }
   return {
     name,

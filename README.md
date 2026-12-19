@@ -13,6 +13,8 @@ pnpm typecheck
 
 Packages: `core/` (`@comwit/ui`), `templates/` (`@comwit/ui-templates`),
 `cli/` (`comwit-ui`). Examples and tools live in `apps/storybook/` and `apps/ui-dev/`.
+The markdown editors and viewer (Tiptap, Milkdown, react-markdown) are optional; see
+[templates/README.md](templates/README.md#markdown-editors).
 Run `pnpm storybook` for examples or `pnpm dev:catalog` for the development catalog.
 
 From the parent workspace, edit `packages/ui` directly. Commit and push here

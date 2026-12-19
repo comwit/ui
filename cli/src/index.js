@@ -61,6 +61,11 @@ const MOVED_TO_ENGINE = {
   'use-mobile': 'useMobile · useMobileDevice',
   'use-scroll-chrome': 'ScrollChromeProvider · useScrollChrome',
 }
+// Removed items whose role is now split across several items.
+const REPLACED = {
+  editor:
+    'The HTML editor was replaced by markdown editors: toolbar-editor, markdown-editor and block-editor; markdown-viewer renders their output.',
+}
 function canonical(name) {
   const to = ALIASES[name]
   if (to) log(c.dim(`  '${name}' is now '${to}'.`))
@@ -69,6 +74,7 @@ function canonical(name) {
 function loadItem(name) {
   const p = join(REGISTRY_DIR, `${name}.json`)
   if (!existsSync(p)) {
+    if (REPLACED[name]) die(`'${name}' is no longer in the registry. ${REPLACED[name]}`)
     if (MOVED_TO_ENGINE[name])
       die(
         `'${name}' is now exported by @comwit/ui — import { ${MOVED_TO_ENGINE[name].replace(/ · /g, ', ')} } from '@comwit/ui'. There is no file to copy.`

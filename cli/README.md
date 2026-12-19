@@ -19,10 +19,10 @@ npx comwit-ui@latest add button    # Install components and dependencies.
 
 ## How it works
 
-1. **Copy component files** into your project's `components/ui/`. You own and can edit them.
+1. **Copy component files** into your project's `components/ui/`, together with a component's own stylesheet (`block-editor.css`). You own and can edit them.
 2. **Resolve registry dependencies recursively.** For example, `add date-picker` includes its popover, popup, interaction, utility, and related component dependencies.
 3. **Rewrite imports** from template-relative paths to the `importAlias` and `aliases` in your `comwit.json`, such as `@/lib/utils` and `@/components/ui/popover`. Behavior hooks such as `useMobile` and `ScrollChromeProvider` remain npm imports from `@comwit/ui` rather than copied files.
-4. **Install npm dependencies:** `@comwit/ui` (including its `@comwit/ui/icons` subpaths), `class-variance-authority`, and applicable packages such as `react-hook-form`, `@tiptap/*`, `sonner`, `@ssgoi/react`, and `react-virtuoso`. Detects pnpm, yarn, bun, or npm automatically.
+4. **Install npm dependencies:** `@comwit/ui` (including its `@comwit/ui/icons` subpaths), `class-variance-authority`, and applicable packages such as `react-hook-form`, `sonner`, `@ssgoi/react`, and `react-virtuoso`. Editors bring only their own engine: `toolbar-editor` and `markdown-editor` install `@tiptap/*`, `block-editor` installs `@milkdown/crepe`, `@milkdown/kit`, `@codemirror/language` and `@lezer/highlight`, and `markdown-viewer` installs `react-markdown` and `remark-gfm`. Detects pnpm, yarn, bun, or npm automatically.
 5. **Preserve installed package versions.** Dependencies already declared in `package.json` are not added again, so an existing pin is never replaced; missing ones are installed at their `latest` dist-tag.
 6. **Choose component text.** Default visible/screen-reader strings and date locale live in `lib/ui-text.ts`. Select `en` (default) or `ko` with `--locale` or `comwit.json`, then edit the installed file directly.
 7. **Detect router variants.** Items with variants use the appropriate implementation for `next`, `react-router(-dom)`, or `@tanstack/react-router`, falling back to generic. Existing framework packages are not added as dependencies. Override detection with `--router`; `comwit-ui list` shows available variants.
