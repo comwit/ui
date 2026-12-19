@@ -11,6 +11,9 @@ const PLAN = `# Atlas launch plan
 
 Atlas 2.0 ships to every workspace on **March 9**.
 
+> [!NOTE]
+> Type \`/\` to add a block: callouts, toggles, tables, code and images.
+
 ## Milestones
 
 | Milestone | Owner | Date |
@@ -29,7 +32,14 @@ Atlas 2.0 ships to every workspace on **March 9**.
 
 \`\`\`ts
 await atlas.features.enable('search-v2', { workspace: 'acme' })
-\`\`\``
+\`\`\`
+
+<details>
+<summary>Rollback plan</summary>
+
+Turn the flag off for the workspace. Drafts and saved searches are kept.
+
+</details>`
 
 // Markdown image URLs cannot hold spaces or angle brackets, so the artwork is percent-encoded.
 const DASHBOARD = artwork('Dashboard', '4f46e5', '06b6d4').replace(
@@ -154,7 +164,7 @@ export const specs = [
         name: 'Default',
         gallery: true,
         description:
-          'Type / for the block menu, drag the handle to move a block, select text to format it. Reads and writes markdown.',
+          'Type / for the block menu, drag the handle to move a block, select text to format it. Click a callout icon to switch its kind and the arrow to open a toggle. Reads and writes markdown.',
         render: `<div className="w-full max-w-2xl">
   <BlockEditor aria-label="Launch plan" defaultValue={LAUNCH_PLAN} />
 </div>`,

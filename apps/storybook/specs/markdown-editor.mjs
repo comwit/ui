@@ -14,7 +14,10 @@ const REVIEW = `# Weekly review
 - [ ] Draft the offsite agenda
 - [ ] 1:1s with the new designers
 
-> Small steps, every week.`
+> Small steps, every week.
+
+> [!TIP]
+> Type \`> \` and then \`[!tip] \` to start a callout like this one.`
 
 export const specs = [
   {
@@ -36,7 +39,7 @@ export const specs = [
         name: 'Default',
         gallery: true,
         description:
-          'No toolbar: markdown shortcuts format as you type (# heading, - list, [ ] checklist, > quote, ``` code, **bold**).',
+          'No toolbar: markdown shortcuts format as you type (# heading, - list, [ ] checklist, > quote, [!note] callout, ``` code, **bold**).',
         render: `<div className="w-full max-w-2xl">
   <MarkdownEditor aria-label="Weekly review" defaultValue={WEEKLY_REVIEW} />
 </div>`,
