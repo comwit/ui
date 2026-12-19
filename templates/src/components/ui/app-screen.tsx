@@ -8,8 +8,10 @@
  * - bar="tab": tab root. Without a title/actions, only the top safe-area space remains. Uses flow behavior.
  * - bar="back": detail screen. Glass back button goes back with in-app history or replaces with fallback on direct entry. Uses reveal.
  * - bar="sheet": temporary task (creating/selecting). Close X on the right. Uses pinned behavior.
+ * - bar="floating": full-bleed hero detail. No app-bar surface and no safe-area spacing; only a glass back button
+ *   floats over the content, inside the screen, and hides on downward scroll.
  * - omitted: no app bar and no safe-area spacing; the boundary only. For screens that own their top edge
- *   (entry, payment, fullscreen, a full-bleed hero with a manually placed FloatingBackButton).
+ *   (entry, payment, fullscreen).
  *
  *   <AppScreen bar="tab" title="Home" actions={<Button size="icon" variant="ghost"><Bell /></Button>}>…</AppScreen>
  *   <DetailScreen fallback="/posts" title={post.title}>…</DetailScreen>
@@ -24,7 +26,7 @@
  * className and other element props land on the boundary element, the element the transition moves, so its
  * background travels with it.
  *
- * DetailScreen is an alias for details, accepting variant ("back" | "sheet") instead of bar and adding bottom
+ * DetailScreen is an alias for details, accepting variant ("back" | "sheet" | "floating") instead of bar and adding bottom
  * safe-area spacing. @comwit/ui NavDepth, installed by AppShell, handles back navigation. AppShell sets
  * --app-safe-area-top, which becomes 0 when a banner is attached above the screen.
  */
@@ -38,11 +40,12 @@ import {
   AppBarActions,
   AppBarBackButton,
   AppBarTitle,
+  FloatingBackButton,
   type AppBarBehavior,
 } from './app-bar'
 import { cn } from '../../lib/utils'
 
-export type AppScreenBar = 'tab' | 'back' | 'sheet'
+export type AppScreenBar = 'tab' | 'back' | 'sheet' | 'floating'
 
 type AppScreenProps = Omit<React.ComponentPropsWithoutRef<'div'>, 'title' | 'children'> & {
   children: React.ReactNode
@@ -54,7 +57,7 @@ type AppScreenProps = Omit<React.ComponentPropsWithoutRef<'div'>, 'title' | 'chi
   actions?: React.ReactNode
   /** Logical parent URL to use after direct entry when no back-navigation history exists. */
   fallback?: string
-  /** Defaults: tab=flow, back=reveal, sheet=pinned. */
+  /** Defaults: tab=flow, back=reveal, sheet=pinned. Ignored by floating, which has no app bar. */
   appBarBehavior?: AppBarBehavior
 }
 
@@ -80,7 +83,9 @@ function AppScreen({
       data-slot="app-screen"
       className={cn('relative flex flex-1 flex-col bg-background', className)}
     >
-      {!bar ? null : empty ? (
+      {!bar ? null : bar === 'floating' ? (
+        <FloatingBackButton onClick={back} />
+      ) : empty ? (
         <div
           className="h-[var(--app-safe-area-top,env(safe-area-inset-top))] shrink-0"
           aria-hidden="true"
@@ -104,7 +109,7 @@ function AppScreen({
 }
 
 type DetailScreenProps = Omit<AppScreenProps, 'bar' | 'fallback'> & {
-  variant?: 'back' | 'sheet'
+  variant?: 'back' | 'sheet' | 'floating'
   /** Logical parent URL chosen by the page, used for back navigation after direct entry. */
   fallback: string
 }

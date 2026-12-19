@@ -1,19 +1,20 @@
 'use client'
 
 /**
- * Glass — refractive glass surface shared by app bars, bottom navigation, menus, and floating buttons.
+ * Glass — liquid glass shared by app bars, bottom navigation, menus, sheets, toasts, and floating buttons.
  *
  * - Glass: absolutely positioned layer inside any container. Parent uses relative isolate and a radius;
  *   content is a sibling with relative z-raised.
- * - GlassSurface: makes the child DOM itself glass, without an extra layer (menu/popover content).
- * - GlassButton: circular/pill button with a glass layer by default (app-bar back/floating action).
+ * - GlassSurface: makes the child DOM itself glass, without an extra layer (menu/popover/sheet content).
+ * - GlassButton: circular/pill button with a glass layer by default (app-bar back/floating action). It swells under
+ *   the finger and leans after it.
  *
- * Variants: morphing (edge refraction, default), blur (strong blur), frosted, and fade (downward fade for app bars).
- * Morphing panels blur the backdrop heavily so content behind them stays unreadable, refract the rim hard and bulge in the middle;
- * frosted panels trade refraction for a denser film.
- * styles.css .glass* owns all visuals; this component adds classes, CSS variables, and SVG filters.
- * @comwit/ui useGlassLens handles support detection, size tracking, and canvas displacement-map generation.
- * Enable refraction only in Chromium where it is reliable; otherwise fall back to blur.
+ * Variants: morphing (a solid slab that bends the page at its rim, default), blur (strong blur), frosted (dense film),
+ * and fade (downward fade for app bars). shape="panel" is for surfaces that hold text: thinner, with more blur.
+ *
+ * styles.css .glass* owns color, blur and shadow: --glass-blur for small controls, --glass-panel-blur for panels.
+ * @comwit/ui useGlassLens traces the rim for the element's size and radius. Its reflections show in every browser;
+ * the page bends behind the rim only in Chromium, the one engine that applies SVG filters to a backdrop.
  */
 
 import {
@@ -25,7 +26,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react'
-import { Slot, useGlassLens, type GlassLensTexture } from '@comwit/ui'
+import { Slot, useGlassLens, useGlassMotion, type GlassLensTexture } from '@comwit/ui'
 import { Button } from './button'
 import { cn } from '../../lib/utils'
 
@@ -40,6 +41,8 @@ type GlassOptions = {
   tint?: string
   /** Tint opacity (0–1), without affecting inner content. */
   opacity?: number
+  /** Backdrop blur in px. Defaults to --glass-blur, or --glass-panel-blur for panels. */
+  blur?: number
   pressed?: boolean
   /** Glass-layer shadow. Disable for buttons attached to an app bar. */
   shadow?: boolean
@@ -62,20 +65,30 @@ const VARIANT_CLASS: Record<GlassVariant, string> = {
 /** Visual glass layer for any container, including buttons, app bars, and tab bars. */
 function Glass({
   className,
+  interactive = false,
+  bend = 1,
   tint,
   opacity,
+  blur,
   pressed,
   shadow = true,
   dense,
   shape = 'pill',
   variant = 'morphing',
-}: GlassOptions) {
-  const { attach, filterId, hasLens, lensMap, style } = useGlassVisual({
+}: GlassOptions & {
+  /** Respond to presses on the parent element: the glass swells, leans toward the finger and catches light. */
+  interactive?: boolean
+  /** How far the page bends, as a multiple of the natural amount. Chromium only. */
+  bend?: number
+}) {
+  const { attach, element, filterId, lens, style } = useGlassVisual({
+    blur,
     opacity,
     shape,
     tint,
     variant,
   })
+  useGlassMotion(interactive ? (element?.parentElement ?? null) : null)
 
   return (
     <span
@@ -87,7 +100,8 @@ function Glass({
         'glass pointer-events-none absolute inset-0 z-0 rounded-[inherit]',
         VARIANT_CLASS[variant],
         (variant === 'morphing' || variant === 'frosted') && shape === 'panel' && 'glass-panel',
-        hasLens && 'glass-lens',
+        lens && 'glass-lens',
+        interactive && 'glass-live',
         pressed && 'glass-pressed',
         !shadow && 'glass-shadowless',
         dense && 'glass-dense',
@@ -95,9 +109,7 @@ function Glass({
       )}
       style={style}
     >
-      {hasLens ? (
-        <GlassFilter filterId={filterId} variant={variant} shape={shape} lensMap={lensMap} />
-      ) : null}
+      {lens ? <GlassFilter filterId={filterId} lens={lens} bend={bend} /> : null}
     </span>
   )
 }
@@ -117,13 +129,15 @@ function GlassSurface({
   className,
   tint,
   opacity,
+  blur,
   pressed,
   shadow = true,
   dense,
   shape = 'panel',
   variant = 'morphing',
 }: GlassSurfaceProps) {
-  const { attach, filterId, hasLens, lensMap, mounted, style } = useGlassVisual({
+  const { attach, element, filterId, lens, style } = useGlassVisual({
+    blur,
     opacity,
     shape,
     tint,
@@ -140,7 +154,7 @@ function GlassSurface({
           'glass',
           VARIANT_CLASS[variant],
           (variant === 'morphing' || variant === 'frosted') && shape === 'panel' && 'glass-panel',
-          hasLens && 'glass-lens',
+          lens && 'glass-lens',
           pressed && 'glass-pressed',
           !shadow && 'glass-shadowless',
           dense && 'glass-dense',
@@ -155,9 +169,7 @@ function GlassSurface({
        * still have exactly one child. url(#id) can reference a filter anywhere in the document. Render no filter
        * when the surface is absent, such as a closed submenu.
        */}
-      {hasLens && mounted ? (
-        <GlassFilter filterId={filterId} variant={variant} shape={shape} lensMap={lensMap} />
-      ) : null}
+      {lens && element ? <GlassFilter filterId={filterId} lens={lens} /> : null}
     </>
   )
 }
@@ -172,6 +184,7 @@ type GlassButtonProps = Omit<ComponentProps<typeof Button>, 'variant' | 'size' |
   shadow?: boolean
   tint?: string
   opacity?: number
+  blur?: number
 }
 
 /** Button with a glass layer by default. aria-pressed=true switches to the pressed border. */
@@ -185,6 +198,7 @@ function GlassButton({
   shadow = true,
   tint,
   opacity,
+  blur,
   ...props
 }: GlassButtonProps) {
   const isPressed = props['aria-pressed'] === true
@@ -196,16 +210,19 @@ function GlassButton({
       // Opacity on the button would sit above the glass layer and cut off its backdrop, so disabled dimming
       // moves to the layers beside the glass.
       className={cn(
-        'group/glass relative isolate rounded-pill bg-transparent disabled:opacity-100 disabled:[&>:not([data-slot=glass])]:opacity-disabled',
+        // The glass swells instead of the whole button shrinking, so the hit area stays put.
+        'group/glass relative isolate rounded-pill bg-transparent active:scale-100 disabled:opacity-100 disabled:[&>:not([data-slot=glass])]:opacity-disabled',
         className
       )}
       {...props}
     >
       <Glass
+        interactive
         variant={glassVariant}
         shape={shape}
         tint={tint}
         opacity={opacity}
+        blur={blur}
         pressed={isPressed}
         shadow={shadow}
       />
@@ -215,7 +232,7 @@ function GlassButton({
        */}
       <span
         className={cn(
-          'relative z-raised inline-flex size-full transform-gpu items-center justify-center gap-1 text-foreground',
+          'glass-live-content relative z-raised inline-flex size-full transform-gpu items-center justify-center gap-1 text-foreground',
           contentClassName
         )}
       >
@@ -229,121 +246,84 @@ function GlassButton({
 function useGlassVisual({
   tint,
   opacity,
+  blur,
   shape,
   variant,
-}: Required<Pick<GlassOptions, 'shape' | 'variant'>> & Pick<GlassOptions, 'opacity' | 'tint'>) {
-  const filterId = `glass-${variant}-${useId().replace(/:/g, '')}`
+}: Required<Pick<GlassOptions, 'shape' | 'variant'>> &
+  Pick<GlassOptions, 'blur' | 'opacity' | 'tint'>) {
+  const filterId = `glass-${useId().replace(/:/g, '')}`
   // Receive the glass-surface DOM through a callback ref; Presence-controlled content mounts at different times.
   const [element, setElement] = useState<HTMLElement | null>(null)
-  const lens = useGlassLens(element, {
-    enabled: variant === 'morphing',
-    shape,
-    // Panels also bulge in the middle, so the whole surface refracts, not just the rim.
-    center: shape === 'panel' ? 0.06 : 0,
-  })
-  const clamped = opacity === undefined ? undefined : Math.min(1, Math.max(0, opacity))
+  // blur and fade are flat films without a rim.
+  const solid = variant === 'morphing' || variant === 'frosted'
+  const { texture, shine } = useGlassLens(element, { enabled: solid, shape })
+  const lens = variant === 'morphing' ? texture : undefined
   const style = {
-    '--glass-filter': `url(#${filterId})`,
+    ...(lens ? { '--glass-filter': `url(#${filterId})` } : {}),
+    ...(shine
+      ? {
+          '--glass-shine': `url(${shine.url})`,
+          '--glass-shine-position': `${shine.x}px ${shine.y}px`,
+          '--glass-shine-size': `${shine.width}px ${shine.height}px`,
+        }
+      : {}),
     ...(tint ? { '--glass-tint': tint } : {}),
-    ...(clamped === undefined ? {} : { '--glass-opacity': String(clamped) }),
+    ...(blur === undefined ? {} : { '--glass-backdrop-blur': `${Math.max(0, blur)}px` }),
+    ...(opacity === undefined
+      ? {}
+      : { '--glass-opacity': String(Math.min(1, Math.max(0, opacity))) }),
   } as CSSProperties
 
   return {
     filterId,
-    // Frosted panels use only CSS blur; other existing finishes retain their SVG filters.
-    hasLens: lens.supported && !(variant === 'frosted' && shape === 'panel'),
-    mounted: element !== null,
+    element,
+    lens,
     style,
-    lensMap: lens.texture,
     // This is a callback ref (state setter). Destructure it at the call site; passing it as an object property causes
-    // React Compiler to treat the whole object as a ref and reject hasLens/style reads as ref access during render.
+    // React Compiler to treat the whole object as a ref and reject lens/style reads as ref access during render.
     attach: setElement as Ref<HTMLElement>,
   }
 }
 
+/** Bends the backdrop by the traced map. Blur and color come from styles.css, so they follow the tokens. */
 function GlassFilter({
   filterId,
-  variant,
-  shape,
-  lensMap,
+  lens,
+  bend = 1,
 }: {
   filterId: string
-  variant: GlassVariant
-  shape: GlassShape
-  lensMap?: GlassLensTexture
+  lens: GlassLensTexture
+  bend?: number
 }) {
-  const isBlur = variant === 'blur'
-  const isFrosted = variant === 'frosted'
-  const isFade = variant === 'fade'
-  const isMorphing = variant === 'morphing'
-  const isPanel = isMorphing && shape === 'panel'
-
   return (
     <svg aria-hidden="true" className="absolute size-0">
       <filter
         id={filterId}
-        x={isMorphing ? '0%' : isBlur ? '-4%' : isFade ? '-6%' : '-8%'}
-        y={isMorphing ? '0%' : isBlur ? '-55%' : isFade ? '-50%' : '-45%'}
-        width={isMorphing ? '100%' : isBlur ? '108%' : isFade ? '112%' : '116%'}
-        height={isMorphing ? '100%' : isBlur ? '210%' : isFade ? '200%' : '190%'}
+        x="0%"
+        y="0%"
+        width="100%"
+        height="100%"
         colorInterpolationFilters="sRGB"
       >
-        {isMorphing ? (
-          <>
-            {lensMap ? (
-              <feImage
-                href={lensMap.url}
-                x="0"
-                y="0"
-                width={lensMap.width}
-                height={lensMap.height}
-                preserveAspectRatio="none"
-                result="lensMap"
-              />
-            ) : (
-              <feFlood floodColor="rgb(128,128,128)" result="lensMap" />
-            )}
-            <feComponentTransfer in="lensMap" result="soft">
-              <feFuncR type="linear" slope={255 / 254} intercept={-1 / 254} />
-              <feFuncG type="linear" slope={255 / 254} intercept={-1 / 254} />
-            </feComponentTransfer>
-          </>
-        ) : (
-          <>
-            <feTurbulence
-              type="fractalNoise"
-              baseFrequency={isBlur ? '0.006 0.018' : isFade ? '0.007 0.019' : '0.008 0.02'}
-              numOctaves="2"
-              seed={isBlur ? '17' : isFade ? '19' : '13'}
-              result="noise"
-            />
-            <feGaussianBlur
-              in="noise"
-              stdDeviation={isBlur ? '3.2' : isFade ? '1.8' : '2'}
-              result="soft"
-            />
-          </>
-        )}
+        <feImage
+          href={lens.url}
+          x={lens.x}
+          y={lens.y}
+          width={lens.width}
+          height={lens.height}
+          preserveAspectRatio="none"
+          result="map"
+        />
         <feDisplacementMap
           in="SourceGraphic"
-          in2="soft"
-          scale={
-            isMorphing ? (lensMap?.scale ?? 0) * (isPanel ? 3 : 1) : isBlur ? 28 : isFade ? 6 : 10
-          }
+          in2="map"
+          scale={lens.scale * bend}
           xChannelSelector="R"
           yChannelSelector="G"
-          result="refracted"
+          result="bent"
         />
-        <feGaussianBlur
-          in="refracted"
-          stdDeviation={isPanel ? '18' : isBlur ? '9.5' : isFade ? '2.5' : isFrosted ? '5.5' : '4'}
-          result="frosted"
-        />
-        <feColorMatrix
-          in="frosted"
-          type="saturate"
-          values={isBlur ? '1.9' : isFade ? '1.25' : isFrosted ? '1.35' : '1.55'}
-        />
+        {/* Hides the stair steps of an 8-bit map. */}
+        <feGaussianBlur in="bent" stdDeviation="0.35" />
       </filter>
     </svg>
   )

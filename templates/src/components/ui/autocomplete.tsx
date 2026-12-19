@@ -16,6 +16,7 @@ import * as React from 'react'
 import { CheckIcon, ChevronDownIcon } from '@comwit/ui/icons'
 
 import { Autocomplete as AutocompletePrimitive } from '@comwit/ui'
+import { GlassSurface } from './glass'
 import { focusWithinField } from '../../lib/interaction'
 import { cn } from '../../lib/utils'
 import { uiText } from '../../lib/ui-text'
@@ -94,30 +95,32 @@ function Autocomplete({
         </AutocompletePrimitive.Trigger>
       </AutocompletePrimitive.Control>
 
-      <AutocompletePrimitive.Content
-        itemIndicator={<CheckIcon className="size-4" />}
-        emptyState={
-          <div className="px-2 py-6 text-center text-body-sm text-muted-foreground">
-            {emptyText}
-          </div>
-        }
-        className={cn(
-          // Select-content styling and trigger-width matching (--cw-autocomplete-anchor-width). Uses the global hairline border and elevation token.
-          'z-dropdown w-[var(--cw-autocomplete-anchor-width)] min-w-menu origin-top overflow-x-hidden overflow-y-auto rounded-card border border-border bg-popover p-2 text-popover-foreground shadow-card-hover',
-          'animate-in fade-in-0 zoom-in-95',
-          contentClassName
-        )}
-        itemClassName={cn(
-          // Select-item styling.
-          'relative flex w-full cursor-pointer items-center gap-2 rounded-control py-2.5 pr-9 pl-3.5 text-body-sm font-medium outline-hidden select-none',
-          'data-[focused]:bg-accent data-[focused]:text-accent-foreground',
-          'data-[disabled]:pointer-events-none data-[disabled]:opacity-disabled',
-          // Selection checkmark, positioned absolutely on the right.
-          '[&_[data-slot=autocomplete-item-indicator]]:absolute [&_[data-slot=autocomplete-item-indicator]]:right-3 [&_[data-slot=autocomplete-item-indicator]]:text-primary [&_[data-slot=autocomplete-item-indicator]]:flex [&_[data-slot=autocomplete-item-indicator]]:size-3.5 [&_[data-slot=autocomplete-item-indicator]]:items-center [&_[data-slot=autocomplete-item-indicator]]:justify-center',
-          "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-          itemClassName
-        )}
-      />
+      <GlassSurface variant="morphing" shape="panel">
+        <AutocompletePrimitive.Content
+          itemIndicator={<CheckIcon className="size-4" />}
+          emptyState={
+            <div className="px-2 py-6 text-center text-body-sm text-muted-foreground">
+              {emptyText}
+            </div>
+          }
+          className={cn(
+            // Select-content styling and trigger-width matching (--cw-autocomplete-anchor-width).
+            'z-dropdown w-[var(--cw-autocomplete-anchor-width)] min-w-menu origin-top overflow-x-hidden overflow-y-auto rounded-card p-2 text-popover-foreground',
+            'animate-in zoom-in-95',
+            contentClassName
+          )}
+          itemClassName={cn(
+            // Select-item styling.
+            'relative flex w-full cursor-pointer items-center gap-2 rounded-control py-2.5 pr-9 pl-3.5 text-body-sm font-medium outline-hidden select-none',
+            'data-[focused]:bg-accent data-[focused]:text-accent-foreground',
+            'data-[disabled]:pointer-events-none data-[disabled]:opacity-disabled',
+            // Selection checkmark, positioned absolutely on the right.
+            '[&_[data-slot=autocomplete-item-indicator]]:absolute [&_[data-slot=autocomplete-item-indicator]]:right-3 [&_[data-slot=autocomplete-item-indicator]]:text-primary [&_[data-slot=autocomplete-item-indicator]]:flex [&_[data-slot=autocomplete-item-indicator]]:size-3.5 [&_[data-slot=autocomplete-item-indicator]]:items-center [&_[data-slot=autocomplete-item-indicator]]:justify-center',
+            "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+            itemClassName
+          )}
+        />
+      </GlassSurface>
     </AutocompletePrimitive.Root>
   )
 }

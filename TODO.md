@@ -41,7 +41,7 @@ Skip overlapping concepts: combobox maps to autocomplete, field to text-field, a
 
 ## Comwit-specific components
 
-- [x] AppBar: flow/pinned/reveal, glass back button, FloatingBackButton for heroes.
+- [x] AppBar: flow/pinned/reveal, glass back button, FloatingBackButton for heroes (sticky anchor; AppScreen bar="floating").
 - [x] BottomNav: floating glass capsule, spring indicator, scroll compact mode.
 - [ ] SmartSelect: selection UI presented as a bottom sheet on mobile.
 - [x] Toast: Sonner with glass surfaces and responsive positioning.

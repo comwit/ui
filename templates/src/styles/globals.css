@@ -85,21 +85,46 @@
   --info-surface-foreground: #0b68ba;
   --info-border: #8ec8f6;
 
-  /* Glass: refractive surfaces for app bars, tab bars, menus, and toasts, consumed by .glass. */
-  --glass-tint: rgb(
-    233 235 239
-  ); /* Color mixed into glass; the component tint prop overrides it inline. */
-  --glass-opacity: 0.38; /* Tint opacity: lower values reveal more of the backdrop. */
-  --glass-veil: #ffffff; /* Subtle film for blur, frosted, and fade variants. */
-  --glass-edge: rgba(255, 255, 255, 0.55); /* Glass border. */
-  --glass-sheen: rgba(255, 255, 255, 0.9); /* Top-edge gloss. */
-  --glass-glow: rgba(255, 255, 255, 0.42); /* Radial reflection on the surface. */
-  --glass-shade: rgba(10, 10, 10, 0.08); /* Bottom-edge shading. */
-  --glass-shadow: 0 2px 4px rgba(16, 24, 40, 0.09), 0 12px 28px rgba(16, 24, 40, 0.12);
-  --glass-panel-tint: rgb(240 241 243); /* Neutral film for readable morphing panels. */
-  --glass-panel-opacity: 0.24;
+  /* Glass: liquid glass for app bars, tab bars, menus, sheets, and toasts, consumed by .glass. */
+  --glass-tint: #ffffff; /* Color mixed into glass; the component tint prop overrides it inline. */
+  --glass-opacity: 0.44; /* Tint opacity: lower values reveal more of the backdrop. */
+  --glass-blur: 1.5px; /* Backdrop blur of small controls: tab bar, back button, floating buttons. */
+  --glass-veil: #ffffff; /* Film of the blur, frosted, and fade variants. */
+  --glass-edge: rgba(255, 255, 255, 0.5); /* Hairline around the rim. */
+  --glass-outline: rgba(16, 24, 40, 0.1); /* Dark hairline that outlines glass on white. */
+  --glass-split-cool: rgba(110, 190, 255, 0.6); /* Light split at the left edge. */
+  --glass-split-warm: rgba(255, 160, 120, 0.5); /* Light split at the right edge. */
+  --glass-glow: rgba(255, 255, 255, 0.5); /* Light gathered under a press. */
+  --glass-shadow: 0 1px 3px rgba(16, 24, 40, 0.1), 0 10px 26px rgba(16, 24, 40, 0.14);
+  --glass-spring: linear(
+    0,
+    0.06,
+    0.21,
+    0.4,
+    0.6,
+    0.79,
+    0.94,
+    1.05,
+    1.12,
+    1.15,
+    1.15,
+    1.13,
+    1.09,
+    1.06,
+    1.02,
+    1,
+    0.98,
+    0.98,
+    0.98,
+    0.99,
+    1
+  ); /* Jelly overshoot for small glass parts. */
+  --glass-panel-tint: #ffffff; /* Film of surfaces that hold text: menus, popovers, toasts. */
+  --glass-panel-opacity: 0.44;
+  --glass-panel-blur: 3px; /* Backdrop blur of menus, popovers, sheets, dialogs, and toasts. */
+  --glass-dense-opacity: 0.5; /* Film of surfaces above a scrim: dialogs and sheets. */
   --glass-frosted-panel-opacity: 0.78;
-  --glass-panel-shadow: 0 8px 28px rgba(16, 24, 40, 0.14);
+  --glass-panel-shadow: 0 1px 3px rgba(16, 24, 40, 0.06), 0 12px 32px rgba(16, 24, 40, 0.12);
 
   /* Shape controls. */
   --radius: 10px; /* Control radius for inputs and selects, excluding buttons → rounded-control. */
@@ -215,18 +240,20 @@
   --info-surface-foreground: #7cc0ff;
   --info-border: #4278b0;
 
-  --glass-tint: rgb(38 39 43);
-  --glass-opacity: 0.55;
+  --glass-tint: rgb(28 29 32);
+  --glass-opacity: 0.56;
   --glass-veil: #1e1f22;
-  --glass-edge: rgba(255, 255, 255, 0.1);
-  --glass-sheen: rgba(255, 255, 255, 0.14);
-  --glass-glow: rgba(255, 255, 255, 0.06);
-  --glass-shade: rgba(0, 0, 0, 0.3);
-  --glass-shadow: 0 2px 6px rgba(0, 0, 0, 0.5), 0 12px 28px rgba(0, 0, 0, 0.55);
-  --glass-panel-tint: rgb(48 49 52);
-  --glass-panel-opacity: 0.2;
+  --glass-edge: rgba(255, 255, 255, 0.16);
+  --glass-outline: rgba(0, 0, 0, 0.3);
+  --glass-split-cool: rgba(110, 190, 255, 0.4);
+  --glass-split-warm: rgba(255, 160, 120, 0.34);
+  --glass-glow: rgba(255, 255, 255, 0.26);
+  --glass-shadow: 0 2px 6px rgba(0, 0, 0, 0.34), 0 12px 28px rgba(0, 0, 0, 0.4);
+  --glass-panel-tint: rgb(34 35 38);
+  --glass-panel-opacity: 0.56;
+  --glass-dense-opacity: 0.6;
   --glass-frosted-panel-opacity: 0.68;
-  --glass-panel-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+  --glass-panel-shadow: 0 2px 6px rgba(0, 0, 0, 0.3), 0 16px 40px rgba(0, 0, 0, 0.42);
 
   /* Black drop shadows alone provide no depth on near-black backgrounds; combine strong shadows with white inset highlights. */
   --elevation-1: 0 1px 2px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.04);
@@ -292,7 +319,7 @@
   --ring: var(--brand); /* Focus ring: the same brand signal as primary actions. */
 
   --switch-thumb: #ffffff; /* Switch thumb: stays light in dark mode to maintain contrast against the track. */
-  --overlay: rgba(0, 0, 0, 0.5); /* Modal scrim. */
+  --overlay: rgba(0, 0, 0, 0.2); /* Modal scrim. Light, so the glass above it stays clear. */
   --surface-glass: rgba(255, 255, 255, 0.72); /* Opaque backdrop-blur chip. */
 
   /* Also expose variables so external consumers can reference shadow-[var(--shadow-card)]. */
@@ -307,7 +334,7 @@
 .dark {
   --skeleton: var(--fill); /* One step higher so it remains visible inside raised cards. */
   --switch-thumb: #f4f4f7;
-  --overlay: rgba(0, 0, 0, 0.72);
+  --overlay: rgba(0, 0, 0, 0.45);
   --surface-glass: rgba(30, 31, 34, 0.72);
 }
 
@@ -709,82 +736,98 @@
  */
 @layer components {
   /*
-   * Refractive glass (.glass), consumed by RefractiveGlass / GlassSurface.
-   * Base .glass combines translucent tint, gloss, and shadow. Variants:
-   * .glass-morphing: edge refraction (SVG lens in Chromium, blur fallback elsewhere), for menus and app-bar buttons.
-   * .glass-blur: strong blur without a border, for full app-bar surfaces.
-   * .glass-frosted: frosted glass for card-style panels.
-   * .glass-fade: downward-fading blur behind scrolling headers.
-   * Override tint/opacity inline with --glass-tint and --glass-opacity.
+   * Liquid glass (.glass), rendered by Glass / GlassSurface / GlassButton.
+   * From the page up: blurred and bent backdrop, tint, the light traced on the slab (--glass-shine), press light.
+   * .glass-morphing: a solid slab, the default. .glass-frosted: the same slab with a denser film.
+   * .glass-blur: strong blur without a rim. .glass-fade: downward-fading blur behind scrolling headers.
+   * .glass-panel: surfaces that hold text. .glass-dense: panels above a scrim.
+   * Override tint, opacity, and blur inline with --glass-tint, --glass-opacity, and --glass-backdrop-blur.
    */
   .glass {
-    border: var(--border-width) solid var(--line);
-    background-color: color-mix(
+    /* Without the lens the page stays sharp and in place behind the glass, so blur it more to keep content readable. */
+    --glass-backdrop-blur: calc(var(--glass-blur) * 2.5);
+    --glass-backdrop-color: saturate(150%);
+    --glass-refract: ;
+    --glass-film: color-mix(
       in srgb,
       var(--glass-tint) calc(var(--glass-opacity) * 100%),
       transparent
     );
-    background-image: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--glass-veil) 68%, transparent) 0%,
-      color-mix(in srgb, var(--glass-tint) 48%, transparent) 100%
-    );
-    background-clip: padding-box;
-    box-shadow:
-      inset 0 1px 0 var(--glass-sheen),
-      inset 0 -1px 0 var(--glass-shade),
-      var(--glass-shadow);
-  }
-
-  /*
-   * Top-edge highlight follows the surface radius and is brightest at the center. A straight line would
-   * extend outside circular or short pill buttons, making their tops appear clipped.
-   */
-  .glass::after {
-    content: '';
-    pointer-events: none;
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    box-shadow: inset 0 2px 0 var(--glass-sheen);
-    -webkit-mask-image: linear-gradient(90deg, transparent 18%, #000 50%, transparent 82%);
-    mask-image: linear-gradient(90deg, transparent 18%, #000 50%, transparent 82%);
-  }
-
-  .glass-blur {
-    --glass-tint: var(--glass-veil);
-    --glass-opacity: 0.66;
+    /*
+     * The edge is what reads as glass over a plain white or black page, where there is nothing to see through:
+     * a hairline in both tones, and light split into blue and orange at the sides like a prism.
+     */
+    --glass-rim:
+      inset 0 0 0 0.5px var(--glass-edge), inset 0 0 0 0.5px var(--glass-outline),
+      inset 4px 0 5px -3px var(--glass-split-cool), inset -4px 0 5px -3px var(--glass-split-warm),
+      inset 0 -5px 7px -5px var(--glass-edge);
     border: 0;
-    background-image: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--glass-veil) 44%, transparent) 0%,
-      color-mix(in srgb, var(--glass-veil) 22%, transparent) 100%
-    );
-    box-shadow: 0 8px 28px rgba(16, 24, 40, 0.06);
+    background-color: var(--glass-film);
+    background-image:
+      radial-gradient(
+        circle at var(--glass-light-x, 50%) var(--glass-light-y, 0%),
+        color-mix(in srgb, var(--glass-glow) calc(var(--glass-light, 0) * 100%), transparent),
+        transparent 70%
+      ),
+      var(--glass-shine, linear-gradient(transparent, transparent));
+    background-position:
+      0 0,
+      var(--glass-shine-position, 0 0);
+    background-size: auto, var(--glass-shine-size, auto);
+    background-repeat: no-repeat;
+    box-shadow: var(--glass-rim), var(--glass-shadow);
+    -webkit-backdrop-filter: blur(var(--glass-backdrop-blur)) var(--glass-backdrop-color)
+      var(--glass-refract);
+    backdrop-filter: blur(var(--glass-backdrop-blur)) var(--glass-backdrop-color)
+      var(--glass-refract);
   }
-  .glass-blur::after,
-  .glass-fade::after {
-    display: none;
+
+  /* JS adds .glass-lens with --glass-filter only in Chromium, the one engine that bends a backdrop. */
+  .glass-lens {
+    --glass-backdrop-blur: var(--glass-blur);
+    --glass-refract: var(--glass-filter);
+  }
+  /*
+   * While the transition engine applies contain: layout paint to a moving page, Chromium drops a backdrop-filter
+   * that contains url() as a whole. Leave the lens out until the page lands, so blur and tint stay.
+   */
+  [style*='contain: layout paint'] .glass-lens {
+    --glass-refract: ;
+  }
+  [style*='contain: layout paint'] .glass-lens:not(.glass-panel) {
+    --glass-backdrop-blur: calc(var(--glass-blur) * 2.5);
+  }
+
+  /* Pressed glass swells and leans through variables from useGlassMotion; its content follows at a smaller scale. */
+  .glass-live {
+    scale: var(--glass-grow-x, 1) var(--glass-grow-y, 1);
+    translate: var(--glass-shift-x, 0) var(--glass-shift-y, 0);
+  }
+  .glass-live-content {
+    scale: var(--glass-grow, 1);
+    translate: var(--glass-shift-x, 0) var(--glass-shift-y, 0);
   }
 
   .glass-frosted {
     --glass-tint: var(--glass-veil);
-    --glass-opacity: 0.66;
-    border-color: var(--glass-edge);
-    background-image: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--glass-veil) 44%, transparent) 0%,
-      color-mix(in srgb, var(--glass-tint) 21%, transparent) 100%
-    );
-    box-shadow:
-      inset 0 1px 0 var(--glass-sheen),
-      0 6px 20px rgba(16, 24, 40, 0.09);
+    --glass-opacity: 0.56;
+    --glass-backdrop-blur: 10px;
+    --glass-backdrop-color: saturate(140%);
+  }
+
+  .glass-blur {
+    --glass-tint: var(--glass-veil);
+    --glass-opacity: 0.4;
+    --glass-backdrop-blur: 24px;
+    --glass-backdrop-color: saturate(185%);
+    background-image: none;
+    box-shadow: 0 10px 32px rgba(16, 24, 40, 0.07);
   }
 
   .glass-fade {
     --glass-tint: var(--glass-veil);
     --glass-opacity: 0.08;
-    border: 0;
+    --glass-backdrop-blur: 18px;
     background-image: none;
     box-shadow: none;
     -webkit-mask-image: linear-gradient(
@@ -803,161 +846,47 @@
     );
   }
 
-  .glass-pressed {
-    border-color: color-mix(in srgb, var(--brand) 60%, transparent);
-  }
-
-  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .glass {
-      border-color: var(--glass-edge);
-      background-image:
-        radial-gradient(130% 170% at 18% -40%, var(--glass-glow) 0%, transparent 52%),
-        radial-gradient(
-          110% 150% at 84% 140%,
-          color-mix(in srgb, var(--glass-glow) 62%, transparent) 0%,
-          transparent 58%
-        ),
-        linear-gradient(
-          180deg,
-          color-mix(in srgb, var(--glass-veil) 14%, transparent) 0%,
-          color-mix(in srgb, var(--glass-tint) 6%, transparent) 100%
-        );
-      -webkit-backdrop-filter: blur(6px) saturate(165%) contrast(103%);
-      backdrop-filter: blur(6px) saturate(165%) contrast(103%);
-      box-shadow:
-        inset 0 1px 0 var(--glass-sheen),
-        inset 0 -1px 1px var(--glass-shade),
-        inset 0 -10px 16px -12px color-mix(in srgb, var(--glass-sheen) 88%, transparent),
-        var(--glass-shadow);
-    }
-
-    .glass-morphing {
-      --glass-opacity: 0.22;
-      -webkit-backdrop-filter: var(
-        --glass-morphing-backdrop,
-        blur(12px) saturate(165%) contrast(103%)
-      );
-      backdrop-filter: var(--glass-morphing-backdrop, blur(12px) saturate(165%) contrast(103%));
-    }
-
-    /* SVG lens: JS adds .glass-lens only in Chromium. */
-    .glass-lens {
-      -webkit-backdrop-filter: var(--glass-filter);
-      backdrop-filter: var(--glass-filter);
-    }
-
-    .glass-blur {
-      --glass-opacity: 0.18;
-      border-color: transparent;
-      background-image:
-        radial-gradient(140% 260% at 12% -120%, var(--glass-glow) 0%, transparent 58%),
-        linear-gradient(
-          180deg,
-          color-mix(in srgb, var(--glass-veil) 8%, transparent) 0%,
-          color-mix(in srgb, var(--glass-veil) 2%, transparent) 100%
-        );
-      -webkit-backdrop-filter: blur(22px) saturate(185%) contrast(106%);
-      backdrop-filter: blur(22px) saturate(185%) contrast(106%);
-      box-shadow: 0 10px 32px rgba(16, 24, 40, 0.07);
-    }
-    .glass-blur.glass-lens {
-      -webkit-backdrop-filter: blur(24px) saturate(190%) contrast(106%) var(--glass-filter);
-      backdrop-filter: blur(24px) saturate(190%) contrast(106%) var(--glass-filter);
-    }
-
-    .glass-frosted {
-      --glass-opacity: 0.36;
-      border-color: var(--glass-edge);
-      background-image: linear-gradient(
-        180deg,
-        color-mix(in srgb, var(--glass-veil) 20%, transparent) 0%,
-        color-mix(in srgb, var(--glass-tint) 6%, transparent) 100%
-      );
-      -webkit-backdrop-filter: blur(10px) saturate(140%) contrast(102%);
-      backdrop-filter: blur(10px) saturate(140%) contrast(102%);
-    }
-    .glass-frosted.glass-lens {
-      -webkit-backdrop-filter: blur(10px) saturate(140%) var(--glass-filter);
-      backdrop-filter: blur(10px) saturate(140%) var(--glass-filter);
-    }
-
-    .glass-fade {
-      background-image: none;
-      -webkit-backdrop-filter: blur(18px) saturate(155%) contrast(102%);
-      backdrop-filter: blur(18px) saturate(155%) contrast(102%);
-      box-shadow: none;
-    }
-    .glass-fade.glass-lens {
-      -webkit-backdrop-filter: blur(18px) saturate(155%) var(--glass-filter);
-      backdrop-filter: blur(18px) saturate(155%) var(--glass-filter);
-    }
-
-    /*
-     * Use CSS blur instead of the lens during page transitions. While the engine applies contain: layout paint
-     * to a moving boundary, Chromium drops SVG url() backdrop-filter entirely, removing app-bar/bottom-nav blur.
-     * The lens returns once the transition ends and contain is removed.
-     */
-    [style*='contain: layout paint'] .glass-morphing.glass-lens {
-      -webkit-backdrop-filter: var(
-        --glass-morphing-backdrop,
-        blur(12px) saturate(165%) contrast(103%)
-      );
-      backdrop-filter: var(--glass-morphing-backdrop, blur(12px) saturate(165%) contrast(103%));
-    }
-    [style*='contain: layout paint'] .glass-blur.glass-lens {
-      -webkit-backdrop-filter: blur(22px) saturate(185%) contrast(106%);
-      backdrop-filter: blur(22px) saturate(185%) contrast(106%);
-    }
-    [style*='contain: layout paint'] .glass-frosted.glass-lens {
-      -webkit-backdrop-filter: blur(10px) saturate(140%) contrast(102%);
-      backdrop-filter: blur(10px) saturate(140%) contrast(102%);
-    }
-    [style*='contain: layout paint'] .glass-fade.glass-lens {
-      -webkit-backdrop-filter: blur(18px) saturate(155%) contrast(102%);
-      backdrop-filter: blur(18px) saturate(155%) contrast(102%);
-    }
-  }
-
-  /*
-   * Panels share a neutral film and soft shadow. Morphing blurs the backdrop until it is unreadable
-   * while the lens still bends it; frosted swaps refraction for a denser film. Dense surfaces below can still
-   * increase film opacity above a scrim. :where keeps preference overrides later in this layer effective.
-   */
   .glass-panel {
     --glass-tint: var(--glass-panel-tint);
     --glass-opacity: var(--glass-panel-opacity);
-    /* Without the SVG lens (non-Chromium), blur as hard as the lens filter so content behind stays unreadable. */
-    --glass-morphing-backdrop: blur(40px) saturate(165%) contrast(103%);
-    border-color: color-mix(in srgb, var(--glass-edge) 35%, transparent);
-    background-image: none;
-    box-shadow: var(--glass-panel-shadow);
+    --glass-backdrop-blur: calc(var(--glass-panel-blur) * 1.5);
+    --glass-backdrop-color: saturate(165%);
+    box-shadow: var(--glass-rim), var(--glass-panel-shadow);
+    /* Gray text has no fixed background on clear glass, so secondary text is the ink itself, slightly thinned. */
+    --soft-foreground: color-mix(in srgb, var(--foreground) 84%, transparent);
+    --muted-foreground: color-mix(in srgb, var(--foreground) 74%, transparent);
+    /* Fills and lines let the backdrop through too, and keep their contrast on any of it. */
+    --muted: color-mix(in srgb, var(--foreground) 6%, transparent);
+    --accent: color-mix(in srgb, var(--foreground) 9%, transparent);
+    --border: color-mix(in srgb, var(--foreground) 14%, transparent);
+    --input: color-mix(in srgb, var(--foreground) 26%, transparent);
   }
-  .glass-panel::after {
-    display: none;
+  .glass-panel.glass-lens {
+    --glass-backdrop-blur: var(--glass-panel-blur);
   }
   .glass-panel:where(.glass-frosted) {
     --glass-opacity: var(--glass-frosted-panel-opacity);
-    -webkit-backdrop-filter: blur(24px) saturate(65%);
-    backdrop-filter: blur(24px) saturate(65%);
+    --glass-backdrop-blur: 24px;
+    --glass-backdrop-color: saturate(65%);
   }
 
-  /* Disable the layer's own shadow here, not the outer button's, for glass attached to a surface such as an app-bar back button. */
+  .glass-pressed {
+    --glass-rim: inset 0 0 0 1.5px color-mix(in srgb, var(--brand) 60%, transparent);
+  }
+
+  /* No drop shadow for glass attached to a surface, such as an app-bar back button. The rim stays. */
   .glass.glass-shadowless {
-    box-shadow: none;
+    box-shadow: var(--glass-rim);
   }
 
-  /*
-   * Glass above a scrim (dialogs, sheets, popups): use the overlay surface tint at higher opacity against the
-   * darkened backdrop for readable text/forms. Preserve refraction, blur, and gloss. Must follow the
-   * @supports .glass-morphing values to take precedence.
-   */
-  .glass-dense {
+  /* Glass above a scrim (dialogs, sheets, popups): a slightly denser film and more blur, for longer text. */
+  .glass-dense:not(.glass-frosted) {
     --glass-tint: var(--popover);
-    --glass-opacity: 0.8;
-    /* Keep this in a variable so unlayered rules adding rings, such as toast :focus-visible, can reuse the same value. */
-    --glass-dense-shadow:
-      inset 0 1px 0 var(--glass-sheen), inset 0 -1px 1px var(--glass-shade), var(--elevation-3);
-    box-shadow: var(--glass-dense-shadow);
+    --glass-opacity: var(--glass-dense-opacity);
+    --glass-backdrop-blur: calc(var(--glass-panel-blur) * 2);
+  }
+  .glass-dense {
+    box-shadow: var(--glass-rim), var(--elevation-3);
   }
 
   /* Glass menu rows: show hover/focus through text color instead of fill so the refractive surface remains visible. */
@@ -967,6 +896,9 @@
       background-color 150ms ease,
       box-shadow 150ms ease,
       transform 150ms ease;
+  }
+  :is(.glass-morphing, .glass-frosted) [data-glass-item][data-variant='destructive'] {
+    color: var(--destructive-strong);
   }
   :is(.glass-morphing, .glass-frosted)
     [data-glass-item]:not(:disabled, [data-disabled], [aria-disabled='true']):is(
@@ -1012,27 +944,21 @@
   /* Transparency/contrast preferences: replace glass with an opaque surface. */
   @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
     .glass {
-      border-color: var(--line-strong);
+      border: var(--border-width) solid var(--line-strong);
       background: var(--surface-subtle);
       box-shadow: var(--elevation-2);
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
     }
-    .glass::after {
-      display: none;
-    }
   }
   @media (forced-colors: active) {
     .glass {
       forced-color-adjust: auto;
-      border-color: CanvasText;
+      border: var(--border-width) solid CanvasText;
       background: Canvas;
       box-shadow: none;
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
-    }
-    .glass::after {
-      display: none;
     }
   }
 
@@ -1056,6 +982,10 @@
   [data-slot='app-shell']:has(> [data-slot='app-shell-top']:not(:empty)) {
     --app-safe-area-top: 0px;
   }
+  /* The same hand-off for content above the tab pages inside the tab group (TabShell top). */
+  [data-slot='app-group-layout']:has(> [data-slot='tab-shell-top']:not(:empty)) {
+    --app-safe-area-top: 0px;
+  }
   [data-slot='app-shell'] * {
     scrollbar-width: none;
   }
@@ -1063,11 +993,50 @@
     display: none;
   }
 
-  /* Floating tab indicator: active pill for bottom navigation and segmented tabs. */
-  .floating-tab-indicator {
-    border: 0;
-    background-color: color-mix(in srgb, var(--ink) 6%, transparent);
-    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--glass-sheen) 38%, transparent);
+  /*
+   * The liquid marker of the bottom navigation, moved by BottomNav.Indicator. At rest it sits in the bar
+   * behind the icon; held or travelling it lifts above the icons, larger than the bar, and bends them.
+   */
+  .nav-indicator {
+    z-index: 0;
+    --lift: var(--indicator-lift, 0);
+    translate: var(--indicator-shift, 0) 0;
+    scale: calc(var(--indicator-stretch-x, 1) * (1 + var(--lift) * 0.26))
+      calc(var(--indicator-stretch-y, 1) * (1 + var(--lift) * 0.46));
+  }
+  .nav-indicator[data-lifted] {
+    z-index: var(--z-raised);
+  }
+  /* Pressed, the switch thumb becomes a clear drop wider than its track. */
+  .switch-thumb {
+    transition:
+      translate 360ms var(--glass-spring),
+      scale 360ms var(--glass-spring),
+      background-color 160ms ease,
+      box-shadow 160ms ease;
+  }
+  :active > .switch-thumb[data-slot] {
+    scale: 1.45 1.3;
+    /* Over the thumb's own background and shadow utilities, which sit in a later layer. */
+    background-color: rgba(255, 255, 255, 0.3) !important;
+    box-shadow:
+      inset 0 0 0 0.5px rgba(255, 255, 255, 0.8),
+      inset 0 2px 3px -1px rgba(255, 255, 255, 0.95),
+      inset 0 -2px 3px -1px rgba(255, 255, 255, 0.7),
+      0 3px 10px rgba(16, 24, 40, 0.25) !important;
+    -webkit-backdrop-filter: blur(1px) saturate(150%);
+    backdrop-filter: blur(1px) saturate(150%);
+  }
+  /*
+   * One drop of glass from rest to lift and back: only its size, light and shadow follow the lift, so nothing is
+   * swapped when it settles.
+   */
+  .nav-indicator-lens {
+    --drop: clamp(0, var(--indicator-lift, 0), 1);
+    box-shadow:
+      var(--glass-rim),
+      0 calc(2px + var(--drop) * 4px) calc(7px + var(--drop) * 11px)
+        rgb(16 24 40 / calc(0.14 + var(--drop) * 0.08));
   }
 }
 
@@ -1083,6 +1052,12 @@
 }
 .comwit-toaster[data-sonner-toaster] [data-sonner-toast]:focus-visible {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 40%, transparent);
+}
+/* Collapsed stack: only the front toast casts a shadow, or the stack adds up to a gray slab behind clear glass. */
+.comwit-toaster[data-sonner-toaster]
+  [data-sonner-toast][data-expanded='false'][data-front='false']
+  [data-slot='toast'] {
+  box-shadow: var(--glass-rim);
 }
 /* Collapsed stack: hide rear-toast contents, leaving only their glass edges, as Sonner does in styled mode. */
 .comwit-toaster[data-sonner-toaster] [data-slot='toast'] > * {

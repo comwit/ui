@@ -40,15 +40,15 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
 ## Page transitions
 
-`page-transition` adds native app-style drill, sheet, and slide motion without replacing the router. The engine is [`@ssgoi/react`](https://ssgoi.dev) (`^7.5.0`), wrapped in neutral names: `PageTransition` (provider), `AppScreen` and `AppGroupLayout` (the page and group boundaries), `routeFramework` (how the engine reads your router), and `PageBoundary` (a keyed boundary for router-less demos).
+`page-transition` adds native app-style drill, sheet, and slide motion without replacing the router. The engine is [`@ssgoi/react`](https://ssgoi.dev) (`^8.0.0`), wrapped in neutral names: `PageTransition` (provider), `AppScreen` and `AppGroupLayout` (the page and group boundaries), `routeFramework` (how the engine reads your router), and `PageBoundary` (a keyed boundary for router-less demos).
 
 `comwit-ui add page-transition` (and `add app-shell`) detects the router in `package.json` and installs a `route-boundary.tsx` variant that exports `routeFramework`: Next.js App Router, React Router, TanStack Router, or generic (`RoutePathProvider` supplies the path). Use `--router <name>` to override. Variant source lives in `src/routers/route-boundary.<variant>.tsx`. `AppShell` passes `routeFramework` to `PageTransition` for you.
 
 ### Where boundaries go
 
 - **The root (app) layout holds only the provider** (`AppShell`, or `PageTransition` with `framework={routeFramework}`). It renders no boundary.
-- **Every route-group layout renders `AppGroupLayout`** around its content, with persistent chrome such as the bottom tab bar **inside** it. `TabShell` is exactly that: `AppGroupLayout` plus the tab bar.
-- **Every page renders `AppScreen`** (or `DetailScreen`) as its top-most element, with no wrapper element above it. Suspense and fragments are fine. `bar="tab" | "back" | "sheet"` picks the app bar; omit `bar` for screens that own their top edge and only need the boundary (no app bar, no safe-area spacing).
+- **Every route-group layout renders `AppGroupLayout`** around its content, with persistent chrome such as the bottom tab bar **inside** it. `TabShell` is exactly that: `AppGroupLayout` plus the tab bar. Chrome that belongs above the tab pages only, such as an install banner, goes in `TabShell top`: it stays through tab → tab and leaves with the group. `AppShell top` is for content that stays on every route, outside every transition.
+- **Every page renders `AppScreen`** (or `DetailScreen`) as its top-most element, with no wrapper element above it. Suspense and fragments are fine. `bar="tab" | "back" | "sheet"` picks the app bar, and `bar="floating"` leaves only a glass back button over a full-bleed hero (it stays inside the screen: `FloatingBackButton` is a sticky anchor, not `position: fixed`); omit `bar` for screens that own their top edge and only need the boundary (no app bar, no safe-area spacing).
 - **Intercepted `@modal` pages are not wrapped.** Keep the `{modal}` slot outside the group boundary, as a sibling; it animates by itself.
 
 ```text
@@ -110,6 +110,15 @@ Rules (`on/except`, `from/to`, `ordered`), preset options, scroll restoration, a
 - Removed: `resolveAppBoundary`, `AppBoundaryName`, `segmentsToPath`, `RouteLocation`, and the `resolve`/`routeKey`/`path` props of the router `RouteBoundary` (now an unkeyed boundary).
 - Requires `@ssgoi/react` `^7.5.0` (`SsgoiPageBoundary` ships in 7.5.0).
 
+### Upgrading to SSGOI 8
+
+The templates require `@ssgoi/react` `^8.0.0`. The shell already used the 8.0 interface (`framework` on the provider, `SsgoiPageBoundary`), so an installed copy changes in one place: in `page-transition.tsx`, `appTransitions` calls `axis({ type: 'x', variant: 'snappy' })` where it had `feel: 'snappy'`. In your own rules, follow the [SSGOI 8 migration guide](https://ssgoi.dev/docs/migration-v8): `drill({ type: 'slide' })` for `crossfade`, `sheet({ type: 'scale' })` for `background-scale`, `zoom({ variant: 'fade' })` for `fade: true`, `'/**'` for a bare `'*'`, `data-hero-exit-key` and `data-hero-enter-key` for `data-hero-key`, and `preserveScroll` as `'never'`, `'history'` or `'always'`. Browser Back and Forward now restore scroll in more places; a link still opens a page at the top.
+
+### Upgrading to 0.11.0
+
+- **`TabShell top`** renders content above the tab pages inside the tab group, so it moves with the group. Move a tab-only install banner from `AppShell top` to `TabShell top` and drop its pathname check; `AppShell top` is unchanged for content that stays on every route.
+- **`FloatingBackButton` is a sticky anchor**, no longer `position: fixed`, so it stays inside the app column and moves with its page. Render it first in the screen, before the hero, or use `AppScreen bar="floating"` / `DetailScreen variant="floating"`. An installed copy changes in `app-bar.tsx` and `app-screen.tsx`.
+
 ## Bottom sheets
 
 `bottom-sheet` rises from the bottom. Drag or tap its top handle to close. Dragging the body also moves the sheet when the body scroller is at the top. The `@comwit/ui` `BottomSheet` primitive owns dragging, distance/velocity thresholds, and nested-scroll handoff. The template maps `--sheet-drag` to translation and `--sheet-drag-progress` to scrim opacity. `popup.sheet()` opens the same sheet.
@@ -117,6 +126,8 @@ Rules (`on/except`, `from/to`, `ordered`), preset options, scroll restoration, a
 ## Chat
 
 `chat` provides compound header, message, and composer sections. `Chat` fills its parent, which needs a height such as `h-dvh` or `flex-1 min-h-0`. `ChatMessages` is virtualized by [react-virtuoso](https://virtuoso.dev).
+
+When the composer sends text at the bottom, the input contracts into the outgoing bubble. Messenger mode gives it a small rebound. Assistant mode moves the question up with the conversation and settles without a bounce. Set `<Chat sendMotion={false}>` to skip this transition. Reduced motion is respected automatically.
 
 The `@comwit/ui` Chat primitive owns virtualization, scroll rules, unread counts, Enter/IME handling, and automatic height. Templates assemble parts and apply tokens using `data-tone` and `data-align`. Data shape is unrestricted: `items` accepts your model, and `isOwn` identifies your messages, defaulting to `role === 'user'`.
 
@@ -223,9 +234,9 @@ Behavior, accessibility, IME, focus, and calendar/time logic live in `@comwit/ui
 
 The same groups as the documentation gallery, with specialized Comwit experiences first:
 
-- **Mobile apps:** app-shell (`AppShell`, `TabShell`, tab-bar, and route-boundary with router variants), app-screen (`AppScreen`, `DetailScreen`), app-group-layout (`AppGroupLayout`), app-bar, bottom-nav, page-transition, pull-to-refresh, drag-scroller.
+- **Mobile apps:** app-shell (`AppShell`, `TabShell`, tab-bar, and route-boundary with router variants), app-screen (`AppScreen`, `DetailScreen`), app-group-layout (`AppGroupLayout`), app-bar, bottom-nav, page-transition, pull-to-refresh.
 - **Chat:** `Chat`, `ChatHeader`, virtualized `ChatMessages`, `ChatMessage`, `ChatBubble`, `ChatTyping`, `ChatComposer`, and related parts.
-- **Glass:** `Glass`, `GlassSurface`, `GlassButton`, dropdown-menu, popover. Dialogs, sheets, popups, and toasts use the same refractive glass with dense tint above scrims.
+- **Glass:** `Glass`, `GlassSurface`, `GlassButton`, dropdown-menu, popover. Dialogs, sheets, popups, and toasts use the same glass with a denser film above scrims. `--glass-blur` sets the blur of small controls and `--glass-panel-blur` that of surfaces with text; `blur`, `opacity`, and `tint` props override one instance. Every surface is clear by default; `glassVariant="frosted"` on an overlay gives long text a denser panel. Chromium bends the page at the rim; other browsers show the same light with a little more blur.
 - **Feedback:** toast (`Toaster`, `toast()`, `Toast`), `lib/popup` (confirm, alert, sheet), alert, empty-state.
 - **Pickers:** date-picker, time-picker, month-picker (desktop popovers/mobile sheets), calendar.
 - **Selection:** segmented-control, chip, checkbox, radio-group, pager.
@@ -237,7 +248,7 @@ Shared helpers: `lib/utils` (token-aware `cn`), `lib/interaction` (focusRing and
 
 Behavior hooks come from the engine: `import { ScrollChromeProvider, useScrollChrome, useMobile } from '@comwit/ui'`. They provide shared app-bar/bottom-nav scroll intent and mobile detection. There are no hook files to copy.
 
-**Primitives own behavior; templates own styling.** App bars, bottom navigation, drag scrollers, pull-to-refresh, app shells, navigation depth, chat, and glass lenses all keep JavaScript behavior in `@comwit/ui`. Templates apply tokens to state attributes. Follow the same rule for new components: gestures, scrolling, and keyboard behavior become core options; templates contain classes and slot composition.
+**Primitives own behavior; templates own styling.** App bars, bottom navigation, pull-to-refresh, app shells, navigation depth, chat, and glass lenses all keep JavaScript behavior in `@comwit/ui`. Templates apply tokens to state attributes. Follow the same rule for new components: gestures, scrolling, and keyboard behavior become core options; templates contain classes and slot composition.
 
 Picker, pager, and table labels default to English. Override `locale` and `labels` for other languages, or install Korean defaults with `comwit-ui init --locale ko`. The installed `lib/ui-text.ts` owns default text; app-level localization can pass translated props.
 

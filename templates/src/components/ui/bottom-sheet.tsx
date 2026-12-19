@@ -30,7 +30,7 @@ import * as React from 'react'
 import { BottomSheet as BottomSheetPrimitive } from '@comwit/ui'
 import { XIcon } from '@comwit/ui/icons'
 
-import { GlassSurface } from './glass'
+import { GlassSurface, type GlassPanelVariant } from './glass'
 import { OverlayMotion } from '../../lib/overlay-motion'
 import { cn } from '../../lib/utils'
 import { uiText } from '../../lib/ui-text'
@@ -105,6 +105,8 @@ type BottomSheetContentProps = React.ComponentProps<typeof BottomSheetPrimitive.
   showHandle?: boolean
   /** Top-right close X. Defaults to false because the handle is present. */
   showCloseButton?: boolean
+  /** Clear glass (default) or a denser, frosted panel for long text. */
+  glassVariant?: GlassPanelVariant
 }
 
 function BottomSheetContent({
@@ -113,17 +115,18 @@ function BottomSheetContent({
   container,
   showHandle = true,
   showCloseButton = false,
+  glassVariant = 'morphing',
   ...props
 }: BottomSheetContentProps) {
   return (
     <BottomSheetPortal container={container}>
       <BottomSheetOverlay />
-      {/* Dense refractive glass above the scrim: .glass owns surface, border, and shadow. Remove the border along the edge attached to the bottom. */}
-      <GlassSurface variant="morphing" shape="panel" dense>
+      {/* Dense refractive glass above the scrim: .glass owns surface, rim, and shadow. */}
+      <GlassSurface variant={glassVariant} shape="panel" dense>
         <BottomSheetPrimitive.Content
           data-slot="bottom-sheet-content"
           className={cn(
-            'fixed inset-x-0 bottom-0 z-modal mx-auto flex max-h-[calc(100%-2.5rem)] w-full max-w-lg flex-col rounded-t-sheet border-x-0 border-b-0 pb-[env(safe-area-inset-bottom)] text-popover-foreground outline-none',
+            'fixed inset-x-0 bottom-0 z-modal mx-auto flex max-h-[calc(100%-2.5rem)] w-full max-w-lg flex-col rounded-t-sheet pb-[env(safe-area-inset-bottom)] text-popover-foreground outline-none',
             // Translate follows the finger without a transition while dragging, then returns to rest on release. Entry/exit uses transform
             // separately in lib/overlay-motion, so only translate transitions here. Drag dismissal continues downward from the dragged position.
             'translate-y-(--sheet-drag) transition-[translate] duration-slower ease-[cubic-bezier(0.22,1,0.36,1)] data-[dragging]:transition-none',

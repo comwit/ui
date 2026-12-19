@@ -105,7 +105,7 @@ function OverlayPanelPreview() {
           <p className="text-caption text-muted-foreground" role="status">
             {hasLens
               ? 'Edge refraction is active in this browser.'
-              : 'This browser uses blur only. Open in Chromium to see edge refraction.'}
+              : 'This browser shows the light and the blur. Open in Chromium to see edge refraction.'}
           </p>
         </div>
         <Button variant="outline" aria-pressed={dark} onClick={() => setDark((value) => !value)}>
@@ -206,7 +206,7 @@ function OverlayPanelPreview() {
                         <p className="text-title-sm capitalize">{variant}</p>
                         <p className="mt-1 text-caption">
                           {variant === 'morphing'
-                            ? 'Heavy blur · strong rim and center refraction'
+                            ? 'Light film · bends the page at the rim'
                             : 'Dense film · soft blur'}
                         </p>
                       </div>
@@ -221,7 +221,7 @@ function OverlayPanelPreview() {
               </div>
               <p className="text-body-sm text-white">
                 {variant === 'morphing'
-                  ? 'Content behind is unreadable; move it to watch the colors bend at the rim and swell in the middle.'
+                  ? 'Move the backdrop and watch it fold at the rim.'
                   : 'Use for a quieter surface when the background is busy.'}
               </p>
             </div>
@@ -241,7 +241,7 @@ export const OverlayPanels: Story = {
     docs: {
       description: {
         story:
-          'Compare transparent, refractive morphing glass with frosted glass over movable text, grid lines, and warm/cool color shapes. Both finishes can be used by the real popover and dropdown examples.',
+          'Compare morphing glass, which bends the page at its rim, with frosted glass over movable text, grid lines, and warm/cool color shapes. Both finishes can be used by the real popover and dropdown examples.',
       },
     },
   },

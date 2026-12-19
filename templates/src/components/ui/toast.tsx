@@ -33,7 +33,7 @@ import {
 import { Toaster as Sonner, toast as sonner, type ExternalToast, type ToasterProps } from 'sonner'
 
 import { Button } from './button'
-import { GlassSurface } from './glass'
+import { GlassSurface, type GlassPanelVariant } from './glass'
 import { useMobile } from '@comwit/ui'
 import { focusRing } from '../../lib/interaction'
 import { cn } from '../../lib/utils'
@@ -101,6 +101,8 @@ type ToastProps = Pick<
   id: string | number
   type?: ToastType
   title: React.ReactNode
+  /** Clear glass (default) or a denser, frosted panel for long text. */
+  glassVariant?: GlassPanelVariant
   className?: string
 }
 
@@ -118,6 +120,7 @@ function Toast({
   action,
   cancel,
   closeButton,
+  glassVariant = 'morphing',
   className,
 }: ToastProps) {
   const statusIcon = icon ?? (type === 'default' ? null : STATUS_ICON[type])
@@ -128,7 +131,7 @@ function Toast({
     }
 
   return (
-    <GlassSurface variant="morphing" shape="panel">
+    <GlassSurface variant={glassVariant} shape="panel">
       <div
         data-slot="toast"
         data-type={type}
