@@ -21,6 +21,7 @@ export const specs = [
   {
     title: 'ToolbarEditor',
     slug: 'toolbar-editor',
+    layout: 'padded',
     covers: ['toolbar-editor'],
     imports: [
       { from: '@comwit/ui-templates/toolbar-editor', names: ['ToolbarEditor'] },

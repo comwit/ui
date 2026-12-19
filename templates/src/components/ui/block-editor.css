@@ -3,10 +3,12 @@
  * (@milkdown/crepe/theme/common/style.css) and does not use the engine's color themes: every color, font and
  * radius below comes from the design tokens in globals.css, so light and dark mode follow the .dark switch.
  *
- * The body typography mirrors markdownBody (lib/markdown-styles.ts), so a document reads the same in BlockEditor,
- * the other editors and the markdown viewer. The engine's CSS is unlayered, which is why these rules are plain CSS
- * scoped by [data-slot='block-editor'] rather than Tailwind classes. Keep both in sync when retheming.
- * Font sizes use the type-scale tokens with their globals.css values as fallbacks.
+ * The page reads like a document, not a form: blocks sit close together, headings open a section with space
+ * above and almost none below, and controls (block handle, code tools, resize handles) stay out of sight
+ * until the pointer is near. The body typography mirrors markdownBody (lib/markdown-styles.ts), so a document
+ * reads the same in BlockEditor, the other editors and the markdown viewer. The engine's CSS is unlayered,
+ * which is why these rules are plain CSS scoped by [data-slot='block-editor'] rather than Tailwind classes.
+ * Keep both in sync when retheming. Sizes use the type-scale tokens with their globals.css values as fallbacks.
  */
 
 /* ── Engine variables → tokens ─────────────────────────────────────────── */
@@ -36,9 +38,17 @@
   --crepe-shadow-2: var(--shadow-card-hover);
 
   --block-radius: calc(var(--radius) * var(--radius-scale, 1));
+  --block-radius-sm: calc(6px * var(--radius-scale, 1));
   --block-card-radius: calc(var(--card-radius) * var(--radius-scale, 1));
   --block-label-size: var(--text-label, calc(14px * var(--text-scale, 1)));
   --block-small-size: var(--text-body-sm, calc(13px * var(--text-scale, 1)));
+  --block-caption-size: var(--text-caption, calc(12px * var(--text-scale, 1)));
+  /* Vertical rhythm (the same steps as markdownBody): text blocks, rich blocks, list items. */
+  --block-gap: 0.5rem;
+  --block-gap-rich: 0.75rem;
+  --block-gap-item: 0.25rem;
+  --block-hairline: color-mix(in srgb, var(--foreground) 6%, transparent);
+  --block-fast: var(--duration-fast, 150ms);
 
   background: transparent;
   color: var(--foreground);
@@ -52,31 +62,98 @@
 /* ── Editable area ─────────────────────────────────────────────────────── */
 [data-slot='block-editor'] .milkdown .ProseMirror {
   min-height: 15rem;
-  padding: 0.5rem 0.75rem;
+  padding: 1rem;
   outline: none;
+  caret-color: var(--foreground);
 }
 
-/* Room on the left for the block handle (add block, drag) where a mouse can reach it. */
+/* The block handle (add block, drag) lives in a gutter; the page keeps the same margin on the other side. */
+[data-slot='block-editor'] .milkdown .milkdown-block-handle {
+  display: none;
+}
+/* A mouse can reach the gutter from 640px up; narrower screens keep the full width for text. */
 @media (min-width: 640px) {
   [data-slot='block-editor'][data-block-handle] .milkdown .ProseMirror {
-    padding-left: 3.75rem;
+    padding: 1.25rem 3.5rem 1.5rem;
   }
-}
-@media (max-width: 639px) {
   [data-slot='block-editor'] .milkdown .milkdown-block-handle {
-    display: none;
+    display: flex;
   }
 }
 
 [data-slot='block-editor'] .milkdown .ProseMirror ::selection {
-  background: color-mix(in srgb, var(--primary) 20%, transparent);
+  background: color-mix(in srgb, var(--primary) 24%, transparent);
 }
 
 [data-slot='block-editor'] .milkdown .crepe-placeholder::before {
   color: var(--subtle-foreground);
 }
 
-/* ── Block flow and typography (markdownBody) ──────────────────────────── */
+[data-slot='block-editor'] .milkdown .crepe-drop-cursor {
+  border-radius: 9999px;
+  background-color: var(--primary);
+  opacity: 0.6;
+}
+
+/* ── Block flow ────────────────────────────────────────────────────────── */
+/*
+ * One place decides the space between blocks; block rules below never set margins. The rules overlap, so
+ * their order is the priority: :where() keeps the rich-block list from adding specificity, and each later
+ * rule is at least as specific as the ones before it.
+ */
+[data-slot='block-editor'] .milkdown .ProseMirror > * {
+  margin: 0;
+}
+[data-slot='block-editor'] .milkdown .ProseMirror > * + * {
+  margin-top: var(--block-gap);
+}
+/* Rich blocks (table, code, image, file, divider) breathe a little more on both sides. */
+[data-slot='block-editor']
+  .milkdown
+  .ProseMirror
+  > :where(
+    .milkdown-table-block,
+    .milkdown-code-block,
+    [data-slot='editor-image'],
+    [data-slot='editor-file'],
+    hr
+  )
+  + *,
+[data-slot='block-editor']
+  .milkdown
+  .ProseMirror
+  > *
+  + :where(
+    .milkdown-table-block,
+    .milkdown-code-block,
+    [data-slot='editor-image'],
+    [data-slot='editor-file'],
+    hr
+  ) {
+  margin-top: var(--block-gap-rich);
+}
+/* A heading holds on to what follows it and stands apart from what came before. */
+[data-slot='block-editor'] .milkdown .ProseMirror > :is(h1, h2, h3, h4, h5, h6) + * {
+  margin-top: 0.375rem;
+}
+[data-slot='block-editor'] .milkdown .ProseMirror > * + h1 {
+  margin-top: 2rem;
+}
+[data-slot='block-editor'] .milkdown .ProseMirror > * + h2 {
+  margin-top: 1.5rem;
+}
+[data-slot='block-editor'] .milkdown .ProseMirror > * + h3 {
+  margin-top: 1.25rem;
+}
+[data-slot='block-editor'] .milkdown .ProseMirror > * + :is(h4, h5, h6) {
+  margin-top: 1rem;
+}
+/* The editor may put a zero-size widget before the first block; that block still starts flush. */
+[data-slot='block-editor'] .milkdown .ProseMirror > .ProseMirror-widget:first-child + * {
+  margin-top: 0;
+}
+
+/* ── Text blocks (markdownBody) ────────────────────────────────────────── */
 [data-slot='block-editor'] .milkdown .ProseMirror p {
   padding: 0;
   font-size: 1em;
@@ -84,92 +161,97 @@
 }
 
 [data-slot='block-editor'] .milkdown .ProseMirror :is(h1, h2, h3, h4, h5, h6) {
-  margin-top: 0;
   padding: 0;
   color: var(--foreground);
   font-family: var(--crepe-font-title);
-}
-
-/* Block flow. Declared after the heading reset, which has the same specificity. */
-[data-slot='block-editor'] .milkdown .ProseMirror > * + * {
-  margin-top: 0.75rem;
-}
-[data-slot='block-editor'] .milkdown .ProseMirror > * + :is(h1, h2, h3) {
-  margin-top: 1.5rem;
-}
-/* The editor may put a zero-size widget before the first block; that block still starts flush. */
-[data-slot='block-editor'] .milkdown .ProseMirror > .ProseMirror-widget:first-child + * {
-  margin-top: 0;
+  font-weight: var(--weight-semibold, 600);
+  text-wrap: balance;
 }
 [data-slot='block-editor'] .milkdown .ProseMirror h1 {
+  font-size: var(--text-display-md, calc(28px * var(--text-scale, 1)));
+  line-height: 1.18;
+  font-weight: var(--weight-bold, 700);
+  letter-spacing: calc(-0.028em * var(--tracking-scale, 1));
+}
+[data-slot='block-editor'] .milkdown .ProseMirror h2 {
   font-size: var(--text-display-sm, calc(22px * var(--text-scale, 1)));
   line-height: 1.27;
   font-weight: var(--weight-bold, 700);
   letter-spacing: calc(-0.024em * var(--tracking-scale, 1));
 }
-[data-slot='block-editor'] .milkdown .ProseMirror h2 {
+[data-slot='block-editor'] .milkdown .ProseMirror h3 {
   font-size: var(--text-title-lg, calc(18px * var(--text-scale, 1)));
   line-height: 1.33;
-  font-weight: var(--weight-semibold, 600);
   letter-spacing: calc(-0.022em * var(--tracking-scale, 1));
 }
-[data-slot='block-editor'] .milkdown .ProseMirror h3 {
-  font-size: var(--text-title-md, calc(16px * var(--text-scale, 1)));
-  line-height: 1.38;
-  font-weight: var(--weight-semibold, 600);
-  letter-spacing: calc(-0.02em * var(--tracking-scale, 1));
-}
-/* markdownBody leaves h4–h6 at body size; the editor keeps them recognizable with weight. */
+/* h4–h6 stay at body size and are told apart by weight and tone. */
 [data-slot='block-editor'] .milkdown .ProseMirror :is(h4, h5, h6) {
   font-size: 1em;
   line-height: 1.6;
-  font-weight: var(--weight-semibold, 600);
+}
+[data-slot='block-editor'] .milkdown .ProseMirror h5 {
+  color: var(--soft-foreground);
 }
 [data-slot='block-editor'] .milkdown .ProseMirror h6 {
-  color: var(--soft-foreground);
+  color: var(--muted-foreground);
 }
 
+[data-slot='block-editor'] .milkdown .ProseMirror strong {
+  font-weight: var(--weight-semibold, 600);
+}
+
+/* Quote: a bar in the text color, text at full strength. */
 [data-slot='block-editor'] .milkdown .ProseMirror blockquote {
-  margin: 0;
-  padding: 0 0 0 1rem;
-  border-left: 2px solid var(--primary);
-  color: var(--soft-foreground);
+  padding: 0.1em 0 0.1em 0.95em;
+  border-left: 3px solid currentColor;
+  color: var(--foreground);
 }
 [data-slot='block-editor'] .milkdown .ProseMirror blockquote::before {
   content: none;
 }
 [data-slot='block-editor'] .milkdown .ProseMirror blockquote > * + * {
-  margin-top: 0.5rem;
+  margin-top: var(--block-gap);
 }
 
+/* Links keep the text color; the underline carries them and firms up on hover. */
 [data-slot='block-editor'] .milkdown .ProseMirror a:not([data-slot='editor-file-card']) {
-  color: var(--primary);
+  color: inherit;
   text-decoration: underline;
-  text-underline-offset: 2px;
-  transition: color var(--duration-fast, 150ms) ease;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in srgb, currentColor 38%, transparent);
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+  transition:
+    color var(--block-fast) ease,
+    text-decoration-color var(--block-fast) ease;
 }
 [data-slot='block-editor'] .milkdown .ProseMirror a:not([data-slot='editor-file-card']):hover {
-  color: var(--primary-strong);
+  color: var(--primary);
+  text-decoration-color: currentColor;
 }
 
+/* Inline code: a tinted chip in a warm tone, so product names stand out from prose. */
 [data-slot='block-editor'] .milkdown .ProseMirror :not(pre) > code {
   display: inline;
-  padding: 0.125rem 0.25rem;
-  border-radius: calc(2px * var(--radius-scale, 1));
-  background: var(--muted);
-  color: inherit;
+  padding: 0.15em 0.4em;
+  border-radius: calc(4px * var(--radius-scale, 1));
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  color: var(--destructive-surface-foreground);
   font-family: var(--crepe-font-code);
-  font-size: 0.9em;
+  font-size: 0.85em;
   line-height: inherit;
+  letter-spacing: 0;
 }
 
 /* Plain code blocks (without the codeBlock feature). */
 [data-slot='block-editor'] .milkdown .ProseMirror pre {
   overflow-x: auto;
-  padding: 0.75rem 1rem;
+  padding: 1rem 1.25rem;
   border-radius: var(--block-radius);
   background: var(--muted);
   font-size: var(--block-small-size);
+  line-height: 1.6;
+  tab-size: 2;
 }
 [data-slot='block-editor'] .milkdown .ProseMirror pre code {
   font-family: var(--crepe-font-code);
@@ -178,49 +260,87 @@
 [data-slot='block-editor'] .milkdown .ProseMirror img {
   max-width: 100%;
   height: auto;
-  border-radius: var(--block-radius);
+  border-radius: var(--block-radius-sm);
 }
 
+/* Divider: a hairline with room to click. */
 [data-slot='block-editor'] .milkdown .ProseMirror hr {
-  height: auto;
-  margin: 0.75rem 0;
-  padding: 0;
+  box-sizing: content-box;
+  height: 1px;
+  padding: 6px 0;
   border: none;
-  border-top: 1px solid var(--border);
-  background: none;
+  background: var(--border);
+  background-clip: content-box;
+  cursor: default;
 }
 [data-slot='block-editor'] .milkdown .ProseMirror hr.ProseMirror-selectednode {
-  border-top-color: var(--ring);
+  background-color: var(--ring);
 }
 [data-slot='block-editor'] .milkdown .ProseMirror hr.ProseMirror-selectednode::before {
   content: none;
 }
 
-/* Lists: the engine draws each item as label + content; spacing follows markdownBody. */
+/* ── Lists ─────────────────────────────────────────────────────────────── */
+/* The engine draws each item as marker + content. The marker column is one body line tall. */
 [data-slot='block-editor'] .milkdown .milkdown-list-item-block + .milkdown-list-item-block {
-  margin-top: 0.25rem;
+  margin-top: var(--block-gap-item);
 }
 [data-slot='block-editor'] .milkdown .milkdown-list-item-block li {
-  gap: 0.25rem;
+  gap: 0.15em;
 }
 [data-slot='block-editor'] .milkdown .milkdown-list-item-block .children > * + * {
-  margin-top: 0.25rem;
+  margin-top: var(--block-gap-item);
 }
 [data-slot='block-editor'] .milkdown .milkdown-list-item-block li .label-wrapper {
-  width: 1.25rem;
+  flex-shrink: 0;
+  width: auto;
+  min-width: 1.6em;
   height: 1.6em;
-  color: var(--muted-foreground);
+  color: var(--foreground);
+  user-select: none;
 }
 [data-slot='block-editor'] .milkdown .milkdown-list-item-block li .label-wrapper .label {
-  height: auto;
   width: auto;
+  height: auto;
   padding: 0;
+  font-variant-numeric: tabular-nums;
 }
 [data-slot='block-editor'] .milkdown .milkdown-list-item-block li .label-wrapper svg {
-  fill: var(--muted-foreground);
+  fill: currentColor;
 }
 
-/* Checklist: a rounded checkbox in place of the engine's icons. */
+/* Bullets drawn here instead of the engine's icon: disc, then ring, then square as the list nests. */
+[data-slot='block-editor'] .milkdown .milkdown-list-item-block .label.bullet svg {
+  display: none;
+}
+[data-slot='block-editor'] .milkdown .milkdown-list-item-block .label.bullet::before {
+  content: '';
+  display: block;
+  box-sizing: border-box;
+  width: 0.4em;
+  height: 0.4em;
+  border: 0.1em solid currentColor;
+  border-radius: 9999px;
+  background: currentColor;
+}
+[data-slot='block-editor']
+  .milkdown
+  .milkdown-list-item-block
+  .milkdown-list-item-block
+  .label.bullet::before {
+  background: transparent;
+}
+[data-slot='block-editor']
+  .milkdown
+  .milkdown-list-item-block
+  .milkdown-list-item-block
+  .milkdown-list-item-block
+  .label.bullet::before {
+  border-radius: 0.06em;
+  background: currentColor;
+}
+
+/* Checklist: the kit checkbox in place of the engine's icons. */
 [data-slot='block-editor'] .milkdown .milkdown-list-item-block .label:is(.checked, .unchecked) svg {
   display: none;
 }
@@ -231,56 +351,100 @@
   content: '';
   display: block;
   box-sizing: border-box;
-  width: 18px;
-  height: 18px;
+  width: 1.0667em;
+  height: 1.0667em;
   border: 1.5px solid var(--input);
-  border-radius: calc(5px * var(--radius-scale, 1));
+  border-radius: calc(4px * var(--radius-scale, 1));
   background: var(--background);
   transition:
-    background var(--duration-fast, 150ms) ease,
-    border-color var(--duration-fast, 150ms) ease;
+    background var(--block-fast) ease,
+    border-color var(--block-fast) ease,
+    transform var(--block-fast) ease;
 }
 [data-slot='block-editor'] .milkdown .milkdown-list-item-block .label.unchecked:hover::before {
   border-color: var(--primary);
 }
-[data-slot='block-editor'] .milkdown .milkdown-list-item-block .label.checked::before {
-  border-color: var(--primary);
-  background-color: var(--primary);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpolyline points='4,10.5 8.5,15 16,5.5' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: center;
-  background-size: 13px;
-}
-/* Done items: muted and struck through. */
 [data-slot='block-editor']
   .milkdown
   .milkdown-list-item-block
-  .list-item[data-checked='true']
-  > .children {
+  .label:is(.checked, .unchecked):active::before {
+  transform: scale(0.92);
+}
+[data-slot='block-editor'] .milkdown .milkdown-list-item-block .label.checked::before {
+  border-color: var(--primary);
+  background-color: var(--primary);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpolyline points='4.5,10.5 8.5,14.5 15.5,6' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 80%;
+}
+/* Done items: dimmed and struck through, the line lighter than the text. */
+[data-slot='block-editor']
+  .milkdown
+  .milkdown-list-item-block
+  .list-item:has(> .label-wrapper > .label.checked)
+  > .children
+  > .content-dom {
   color: var(--muted-foreground);
   text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, currentColor 55%, transparent);
 }
 
-/* Tables (markdownBody look; the engine adds row/column handles). */
+/* ── Tables ────────────────────────────────────────────────────────────── */
 [data-slot='block-editor'] .milkdown .milkdown-table-block table {
-  font-size: var(--block-small-size);
+  border-collapse: collapse;
+  font-size: var(--block-label-size);
+  line-height: 1.45;
 }
 [data-slot='block-editor'] .milkdown .milkdown-table-block :is(th, td) {
+  min-width: 7.5rem;
   border: 1px solid var(--border);
-  padding: 0.5rem 0.75rem;
+  padding: 0.45rem 0.65rem;
   text-align: left;
   vertical-align: top;
+}
+[data-slot='block-editor'] .milkdown .milkdown-table-block :is(th, td) p {
+  line-height: inherit;
 }
 [data-slot='block-editor'] .milkdown .milkdown-table-block th {
   background: var(--muted);
   font-weight: var(--weight-semibold, 600);
 }
+/* Row and column handles: small pills on the popover surface. */
+[data-slot='block-editor'] .milkdown .milkdown-table-block .cell-handle {
+  border: 1px solid var(--border);
+  box-shadow: var(--elevation-raised, 0 1px 3px rgba(0, 0, 0, 0.12));
+}
+[data-slot='block-editor'] .milkdown .milkdown-table-block .cell-handle .button-group {
+  top: -44px;
+  padding: 3px;
+  gap: 1px;
+  border: 1px solid var(--border);
+  border-radius: var(--block-radius);
+  box-shadow: var(--shadow-card-hover);
+}
+[data-slot='block-editor'] .milkdown .milkdown-table-block .cell-handle .button-group button {
+  margin: 0;
+  padding: 5px;
+  border-radius: var(--block-radius-sm);
+}
+[data-slot='block-editor'] .milkdown .milkdown-table-block .cell-handle .button-group button:hover {
+  border-radius: var(--block-radius-sm);
+}
+[data-slot='block-editor'] .milkdown .milkdown-table-block .cell-handle .button-group button svg {
+  width: 18px;
+  height: 18px;
+  fill: var(--muted-foreground);
+}
+[data-slot='block-editor'] .milkdown .milkdown-table-block .line-handle .add-button {
+  border: 1px solid var(--border);
+  box-shadow: var(--elevation-raised, 0 1px 3px rgba(0, 0, 0, 0.12));
+}
 
 /* ── Code blocks ───────────────────────────────────────────────────────── */
+/* A quiet panel: no gutter, no active line. Language and copy sit in the top corners and show on hover. */
 [data-slot='block-editor'] .milkdown .milkdown-code-block {
-  margin: 0;
-  padding: 8px 16px 16px;
-  border: 1px solid var(--border);
+  padding: 2.125rem 1.25rem 1.5rem;
   border-radius: var(--block-radius);
   background: var(--muted);
 }
@@ -288,77 +452,338 @@
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
+[data-slot='block-editor'] .milkdown .milkdown-code-block .tools {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.5rem;
+  left: 0.5rem;
+  z-index: 1;
+}
+[data-slot='block-editor']
+  .milkdown
+  .milkdown-code-block
+  .tools
+  :is(.language-button, .tools-button-group > button) {
+  margin: 0;
+  padding: 0.2rem 0.45rem;
+  border-radius: var(--block-radius-sm);
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: var(--block-caption-size);
+  font-weight: var(--weight-medium, 500);
+  line-height: 1.4;
+  transition:
+    opacity var(--block-fast) ease,
+    background var(--block-fast) ease,
+    color var(--block-fast) ease;
+}
+[data-slot='block-editor']
+  .milkdown
+  .milkdown-code-block
+  .tools
+  :is(.language-button, .tools-button-group > button):hover {
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+  color: var(--foreground);
+}
+[data-slot='block-editor'] .milkdown .milkdown-code-block .tools .language-button {
+  gap: 2px;
+  padding-right: 0.2rem;
+}
+[data-slot='block-editor'] .milkdown .milkdown-code-block .tools .tools-button-group svg {
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
+}
+[data-slot='block-editor']
+  .milkdown
+  .milkdown-code-block:focus-within
+  .tools
+  :is(.language-button, .tools-button-group > button),
+[data-slot='block-editor']
+  .milkdown
+  .milkdown-code-block
+  .tools
+  .language-button[data-expanded='true'] {
+  opacity: 1;
+}
+/* No hover on touch screens: the tools stay visible. */
+@media (hover: none) {
+  [data-slot='block-editor']
+    .milkdown
+    .milkdown-code-block
+    .tools
+    :is(.language-button, .tools-button-group > button) {
+    opacity: 1;
+  }
+}
+
 [data-slot='block-editor'] .milkdown .milkdown-code-block :is(.cm-editor, .cm-gutters) {
   background: transparent;
   font-family: var(--crepe-font-code);
   font-size: var(--block-small-size);
   line-height: 1.6;
+  letter-spacing: 0;
+}
+[data-slot='block-editor'] .milkdown .milkdown-code-block .cm-scroller {
+  font-family: inherit;
+  line-height: inherit;
 }
 [data-slot='block-editor'] .milkdown .milkdown-code-block .cm-gutters {
-  border-right: 1px solid var(--border);
-  padding-right: 4px;
-  color: var(--subtle-foreground);
-}
-[data-slot='block-editor'] .milkdown .milkdown-code-block .cm-activeLineGutter {
-  background: color-mix(in srgb, var(--primary) 12%, transparent);
-  color: var(--primary-strong);
-}
-[data-slot='block-editor'] .milkdown .milkdown-code-block .cm-activeLine {
-  background: color-mix(in srgb, var(--primary) 5%, transparent);
+  display: none;
 }
 [data-slot='block-editor'] .milkdown .milkdown-code-block .cm-content {
-  caret-color: var(--primary);
+  padding: 0;
+  caret-color: var(--foreground);
   color: var(--foreground);
+  tab-size: 2;
+}
+[data-slot='block-editor'] .milkdown .milkdown-code-block .cm-line {
+  padding: 0;
+}
+[data-slot='block-editor'] .milkdown .milkdown-code-block .cm-activeLine {
+  background: transparent;
 }
 [data-slot='block-editor'] .milkdown .milkdown-code-block :is(.cm-cursor, .cm-dropCursor) {
-  border-left-color: var(--primary);
+  border-left-color: var(--foreground);
 }
 [data-slot='block-editor'] .milkdown .milkdown-code-block .cm-selectionBackground,
 [data-slot='block-editor'] .milkdown .milkdown-code-block .cm-content ::selection {
-  background: color-mix(in srgb, var(--primary) 18%, transparent) !important;
+  background: color-mix(in srgb, var(--primary) 24%, transparent) !important;
+}
+
+/* Language picker: a small searchable menu. */
+[data-slot='block-editor'] .milkdown .milkdown-code-block .language-picker {
+  padding-top: 6px;
+}
+[data-slot='block-editor'] .milkdown .milkdown-code-block .list-wrapper {
+  width: 13.5rem;
+  padding: 6px 0 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--block-radius);
+  background: var(--popover);
+  box-shadow: var(--shadow-card-hover);
+}
+[data-slot='block-editor'] .milkdown .milkdown-code-block .search-box {
+  margin: 0 6px 6px;
+  padding: 5px 8px;
+  border-radius: var(--block-radius-sm);
+  outline: none;
+  background: var(--muted);
+}
+[data-slot='block-editor'] .milkdown .milkdown-code-block .search-box:has(input:focus) {
+  outline: 2px solid color-mix(in srgb, var(--ring) 45%, transparent);
+}
+[data-slot='block-editor'] .milkdown .milkdown-code-block .search-box input {
+  font-size: var(--block-small-size);
+}
+[data-slot='block-editor'] .milkdown .milkdown-code-block .search-box input::placeholder {
+  color: var(--subtle-foreground);
+}
+[data-slot='block-editor'] .milkdown .milkdown-code-block .search-box :is(.clear-icon, .clear-icon svg) {
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  color: var(--subtle-foreground);
+  fill: var(--subtle-foreground);
+}
+[data-slot='block-editor'] .milkdown .milkdown-code-block .language-list {
+  height: auto;
+  max-height: 16.5rem;
+  padding: 0 6px 6px;
+}
+[data-slot='block-editor'] .milkdown .milkdown-code-block .language-list-item {
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: var(--block-radius-sm);
+  font-size: var(--block-small-size);
+  font-weight: var(--weight-medium, 500);
+  line-height: 1.45;
+}
+[data-slot='block-editor'] .milkdown .milkdown-code-block .language-list-item :is(.leading, svg) {
+  width: 16px;
+  height: 16px;
+  fill: var(--primary);
+}
+
+/* Math preview under a formula's source. */
+[data-slot='block-editor'] .milkdown .milkdown-code-block .preview-panel .preview-label {
+  font-size: var(--block-caption-size);
+  font-weight: var(--weight-medium, 500);
+  text-transform: none;
+}
+[data-slot='block-editor'] .milkdown span[data-type='math_inline'] {
+  color: inherit;
 }
 
 /* ── Floating UI: slash menu, formatting bubble, link tooltip, block handle ── */
 [data-slot='block-editor']
   .milkdown
-  :is(.milkdown-slash-menu, .milkdown-toolbar, .link-preview, .link-edit) {
+  :is(.milkdown-slash-menu, .milkdown-toolbar, .link-preview, .link-edit, .milkdown-latex-inline-edit) {
   border: 1px solid var(--border);
+  background: var(--popover);
   box-shadow: var(--shadow-card-hover);
   color: var(--popover-foreground);
 }
+
+/* Slash menu: one compact list. Small group labels, an icon tile and a label per row. */
 [data-slot='block-editor'] .milkdown .milkdown-slash-menu {
   z-index: var(--z-dropdown, 1200);
+  width: 17rem;
+  max-width: calc(100vw - 2rem);
+  overflow: hidden;
   border-radius: var(--block-card-radius);
 }
+[data-slot='block-editor'] .milkdown .milkdown-slash-menu .tab-group {
+  display: none;
+}
+[data-slot='block-editor'] .milkdown .milkdown-slash-menu .menu-groups {
+  max-height: 22rem;
+  padding: 6px;
+  scrollbar-width: thin;
+}
+[data-slot='block-editor'] .milkdown .milkdown-slash-menu .menu-groups .menu-group h6 {
+  padding: 8px 8px 4px;
+  color: var(--muted-foreground);
+  font-size: var(--block-caption-size);
+  font-weight: var(--weight-medium, 500);
+  line-height: 1.4;
+  letter-spacing: 0;
+  text-transform: none;
+}
 [data-slot='block-editor'] .milkdown .milkdown-slash-menu .menu-groups .menu-group li {
-  border-radius: var(--block-radius);
+  min-width: 0;
+  gap: 10px;
+  padding: 4px 8px 4px 4px;
+  border-radius: var(--block-radius-sm);
+  transition: background var(--duration-instant, 75ms) ease;
+}
+[data-slot='block-editor'] .milkdown .milkdown-slash-menu .menu-groups .menu-group li.active {
+  background: var(--accent);
 }
 [data-slot='block-editor'] .milkdown .milkdown-slash-menu .menu-groups .menu-group li svg {
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--block-radius-sm);
+  background: var(--background);
+  color: var(--soft-foreground);
+  fill: var(--soft-foreground);
+}
+[data-slot='block-editor'] .milkdown .milkdown-slash-menu .menu-groups .menu-group li > span {
+  font-size: var(--block-label-size);
+  font-weight: var(--weight-medium, 500);
+  line-height: 1.4;
+}
+[data-slot='block-editor'] .milkdown .milkdown-slash-menu .menu-groups .menu-group + .menu-group::before {
+  margin: 6px 0 2px;
+  background: var(--border);
+}
+
+/* Formatting bubble: a tight row of icon buttons. */
+[data-slot='block-editor'] .milkdown .milkdown-toolbar {
+  z-index: var(--z-dropdown, 1200);
+  align-items: center;
+  gap: 1px;
+  padding: 3px;
+  border-radius: var(--block-radius);
+}
+[data-slot='block-editor'] .milkdown .milkdown-toolbar .toolbar-item {
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 5px;
+  border-radius: var(--block-radius-sm);
+  transition: background var(--duration-instant, 75ms) ease;
+}
+[data-slot='block-editor'] .milkdown .milkdown-toolbar .toolbar-item svg {
+  width: 18px;
+  height: 18px;
+  color: var(--soft-foreground);
+  fill: var(--soft-foreground);
+}
+[data-slot='block-editor'] .milkdown .milkdown-toolbar .toolbar-item.active {
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+}
+[data-slot='block-editor'] .milkdown .milkdown-toolbar .toolbar-item.active svg {
+  color: var(--primary);
+  fill: var(--primary);
+}
+[data-slot='block-editor'] .milkdown .milkdown-toolbar .divider {
+  height: 16px;
+  margin: 0 4px;
+  background: var(--border);
+}
+
+/* Link tooltip: preview and edit share one shape. */
+[data-slot='block-editor'] .milkdown :is(.milkdown-link-preview, .milkdown-link-edit) {
+  z-index: var(--z-dropdown, 1200);
+}
+[data-slot='block-editor'] .milkdown :is(.link-preview, .link-edit) {
+  align-items: center;
+  height: 34px;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--block-radius);
+}
+[data-slot='block-editor'] .milkdown .link-preview > .link-display {
+  width: auto;
+  max-width: 15rem;
+  margin: 0 6px 0 4px;
+  color: var(--soft-foreground);
+  font-size: var(--block-small-size);
+}
+[data-slot='block-editor'] .milkdown .link-edit > .input-area {
+  width: 14rem;
+  margin-left: 7px;
+  font-size: var(--block-small-size);
+}
+[data-slot='block-editor'] .milkdown .link-edit > .input-area::placeholder {
+  color: var(--subtle-foreground);
+}
+[data-slot='block-editor'] .milkdown :is(.link-preview, .link-edit) > .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: var(--block-radius-sm);
+  line-height: 1;
+}
+[data-slot='block-editor'] .milkdown :is(.link-preview, .link-edit) > .button > svg {
+  width: 16px;
+  height: 16px;
   color: var(--muted-foreground);
   fill: var(--muted-foreground);
 }
-[data-slot='block-editor']
-  .milkdown
-  .milkdown-slash-menu
-  :is(.menu-group h6, .menu-group li > span, .tab-group li) {
-  font-size: var(--block-label-size);
-}
-[data-slot='block-editor'] .milkdown .milkdown-toolbar {
+
+[data-slot='block-editor'] .milkdown .milkdown-latex-inline-edit {
+  z-index: var(--z-dropdown, 1200);
   border-radius: var(--block-radius);
 }
-[data-slot='block-editor'] .milkdown .milkdown-toolbar .toolbar-item.active svg {
-  fill: var(--primary);
+
+/* Block handle: add and drag, light until hovered. */
+[data-slot='block-editor'] .milkdown .milkdown-block-handle {
+  gap: 0;
+  transition: opacity var(--block-fast) ease;
 }
 [data-slot='block-editor'] .milkdown .milkdown-block-handle .operation-item {
-  width: 24px;
+  width: 22px;
   height: 24px;
-  padding: 2px;
-  border-radius: calc(6px * var(--radius-scale, 1));
+  padding: 3px 2px;
+  border-radius: calc(5px * var(--radius-scale, 1));
+  transition: background var(--duration-instant, 75ms) ease;
 }
 [data-slot='block-editor'] .milkdown .milkdown-block-handle .operation-item svg {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   fill: var(--subtle-foreground);
+}
+[data-slot='block-editor'] .milkdown .milkdown-block-handle .operation-item:hover svg {
+  fill: var(--muted-foreground);
 }
 
 /* ── Image block ───────────────────────────────────────────────────────── */
@@ -375,7 +800,7 @@
   max-width: 100%;
   aspect-ratio: 3 / 2;
   overflow: hidden;
-  border-radius: var(--block-radius);
+  border-radius: var(--block-radius-sm);
   background: var(--skeleton);
 }
 [data-slot='block-editor'] [data-slot='editor-image-skeleton']::after {
@@ -392,7 +817,7 @@
   animation: block-editor-shimmer 1.3s ease-in-out infinite;
 }
 
-/* Ready: centered image, resize handle on the right edge. */
+/* Ready: a centered image with a resize handle inside each edge. */
 [data-slot='block-editor'] [data-slot='editor-image-figure'] {
   display: inline-block;
   max-width: 100%;
@@ -402,32 +827,51 @@
   display: inline-block;
   max-width: 100%;
   margin: 0 auto;
+  border-radius: var(--block-radius-sm);
 }
 [data-slot='block-editor'] .milkdown .ProseMirror [data-slot='editor-image-img'] {
   display: block;
   width: 100%;
   max-width: 100%;
   height: auto;
-  border-radius: var(--block-radius);
+  border-radius: var(--block-radius-sm);
 }
+/* The handle is a wide invisible strip (easy to grab) with a short pill drawn in it. */
 [data-slot='block-editor'] [data-slot='editor-image-handle'] {
   position: absolute;
-  top: 50%;
-  right: 6px;
-  width: 6px;
-  height: 44px;
-  max-height: 60%;
-  transform: translateY(-50%);
-  border: 1.5px solid color-mix(in srgb, var(--background) 90%, transparent);
-  border-radius: 9999px;
-  background: color-mix(in srgb, var(--foreground) 28%, transparent);
-  box-shadow: var(--elevation-raised, 0 1px 3px rgba(0, 0, 0, 0.25));
-  cursor: ew-resize;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  cursor: col-resize;
   opacity: 0;
-  transition: opacity var(--duration-fast, 150ms) ease;
+  touch-action: none;
+  transition: opacity var(--block-fast) ease;
+}
+[data-slot='block-editor'] [data-slot='editor-image-handle'][data-side='left'] {
+  left: 0;
+}
+[data-slot='block-editor'] [data-slot='editor-image-handle'][data-side='right'] {
+  right: 0;
+}
+[data-slot='block-editor'] [data-slot='editor-image-handle']::before {
+  content: '';
+  width: 6px;
+  height: 48px;
+  max-height: 50%;
+  border: 1px solid color-mix(in srgb, white 80%, transparent);
+  border-radius: 9999px;
+  background: color-mix(in srgb, black 60%, transparent);
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, black 20%, transparent);
+  transition: transform var(--block-fast) ease;
+}
+[data-slot='block-editor'] [data-slot='editor-image-handle']:hover::before {
+  transform: scaleY(1.12);
 }
 [data-slot='block-editor']
-  [data-slot='editor-image']:is(:hover, [data-selected])
+  [data-slot='editor-image']:is(:hover, [data-selected], [data-resizing])
   [data-slot='editor-image-handle'] {
   opacity: 1;
 }
@@ -435,18 +879,26 @@
   display: none;
 }
 [data-slot='block-editor']
-  [data-slot='editor-image'][data-selected]
+  [data-slot='editor-image']:is([data-selected], [data-resizing])
   [data-slot='editor-image-frame'] {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
-  border-radius: var(--block-radius);
+}
+
+/* A selected block is marked by its ring, not by a text selection over the caption. */
+[data-slot='block-editor']
+  .milkdown
+  .ProseMirror
+  [data-slot='editor-image'][data-selected]:not(:focus-within)
+  ::selection {
+  background: transparent;
 }
 
 /* Caption: centered and muted; shown while selected or when it has text. */
 [data-slot='block-editor'] .milkdown [data-slot='editor-image-caption'] {
   display: none;
   width: 100%;
-  margin: 6px auto 0;
+  margin: 0.5em auto 0;
   padding: 0;
   border: none;
   outline: none;
@@ -454,7 +906,9 @@
   color: var(--muted-foreground);
   font: inherit;
   font-size: var(--block-label-size);
+  line-height: 1.4;
   text-align: center;
+  text-overflow: ellipsis;
 }
 [data-slot='block-editor'] [data-slot='editor-image-caption']::placeholder {
   color: var(--subtle-foreground);
@@ -462,7 +916,7 @@
 [data-slot='block-editor']
   [data-slot='editor-image'][data-selected]
   [data-slot='editor-image-caption'],
-[data-slot='block-editor'] .milkdown [data-slot='editor-image-caption']:not(:placeholder-shown) {
+[data-slot='block-editor'] .milkdown [data-slot='editor-image-caption']:is(:focus, :not(:placeholder-shown)) {
   display: block;
 }
 
@@ -506,7 +960,7 @@
   width: fit-content;
   min-width: min(18rem, 100%);
   max-width: min(36rem, 100%);
-  padding: 8px 10px;
+  padding: 8px 10px 8px 8px;
   border-radius: var(--block-radius);
   background: var(--muted);
 }
@@ -541,12 +995,12 @@
   min-width: 36px;
   height: 36px;
   padding: 0 6px;
-  border-radius: calc(8px * var(--radius-scale, 1));
+  border-radius: var(--block-radius-sm);
   background: var(--ink-subtle);
   color: var(--background);
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.02em;
+  font-size: 10.5px;
+  font-weight: var(--weight-bold, 700);
+  letter-spacing: 0.03em;
 }
 [data-slot='block-editor'] [data-slot='editor-file-badge'][data-tone='red'] {
   background: var(--destructive);
@@ -586,9 +1040,9 @@
 }
 [data-slot='block-editor'] [data-slot='editor-file-sub'] {
   display: block;
-  margin-top: 2px;
+  margin-top: 1px;
   color: var(--muted-foreground);
-  font-size: var(--block-label-size);
+  font-size: var(--block-caption-size);
   line-height: 1.35;
 }
 [data-slot='block-editor'] [data-slot='editor-file-action'] {
@@ -596,10 +1050,10 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   margin-left: 2px;
-  border-radius: calc(8px * var(--radius-scale, 1));
+  border-radius: var(--block-radius-sm);
   color: var(--subtle-foreground);
   transition:
     color var(--duration-fast, 150ms) ease,
@@ -651,7 +1105,7 @@
   gap: 4px;
   padding: 6px;
   border: none;
-  border-radius: calc(8px * var(--radius-scale, 1));
+  border-radius: var(--block-radius-sm);
   background: transparent;
   color: var(--muted-foreground);
   font-size: var(--block-label-size);

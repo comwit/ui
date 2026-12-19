@@ -593,6 +593,31 @@ describe('useBlockEditor', () => {
     expect(onSave).toHaveBeenCalledWith('![](https://cdn.test/a.png#1200x800 "A cat")')
   })
 
+  it('resizes an image from either edge and stores the width in the fragment', async () => {
+    const e = mountEditor({ defaultValue: '![](https://cdn.test/a.png#1200x800w400)' })
+    await e.ready()
+    const drag = (side: 'left' | 'right', dx: number) => {
+      const handle = e
+        .root()
+        .querySelector(`[data-slot="editor-image-handle"][data-side="${side}"]`)!
+      act(() => {
+        handle.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 100 }))
+        window.dispatchEvent(new MouseEvent('pointermove', { clientX: 100 + dx }))
+        window.dispatchEvent(new MouseEvent('pointerup'))
+      })
+    }
+    expect(e.root().querySelectorAll('[data-slot="editor-image-handle"]')).toHaveLength(2)
+
+    // The image is centered: dragging an edge outward by 50px widens it by 100px.
+    drag('right', 50)
+    expect(e.handle().getMarkdown()).toBe('![](https://cdn.test/a.png#1200x800w500)')
+    drag('left', 50)
+    expect(e.handle().getMarkdown()).toBe('![](https://cdn.test/a.png#1200x800w400)')
+    // A press without a drag changes nothing.
+    drag('left', 0)
+    expect(e.handle().getMarkdown()).toBe('![](https://cdn.test/a.png#1200x800w400)')
+  })
+
   it('restores a draft and discards it back', async () => {
     // Node 25 defines a global localStorage without methods, which hides the DOM one.
     const items = new Map<string, string>()

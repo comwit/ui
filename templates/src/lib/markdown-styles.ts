@@ -7,30 +7,52 @@
  * components/ui/block-editor.css repeats this typography as scoped CSS. Restyle both together.
  */
 
-/** Typography for a markdown body. Put it on the element that wraps the rendered blocks. */
+/**
+ * Typography for a markdown body. Put it on the element that wraps the rendered blocks.
+ *
+ * The page reads like a document: text blocks sit close together, rich blocks get a little more room, and a
+ * heading stands apart from what came before while holding on to what follows. Rich blocks are code, tables
+ * (and their scroll wrappers), images and dividers. The flow rules after the first are written so that no two
+ * match the same pair of blocks (utilities have no reliable order to fall back on). Class names stay literal:
+ * Tailwind finds them by scanning this file.
+ */
 export const markdownBody = [
   'text-body text-foreground break-words',
-  // Block flow: even gaps between blocks, a larger gap above headings.
-  '[&>*+*]:mt-3 [&>*+:is(h1,h2,h3)]:mt-6 [&_li>*+*]:mt-1 [&_blockquote>*+*]:mt-2',
-  '[&_:is(h1,h2,h3)]:font-display [&_h1]:text-display-sm [&_h2]:text-title-lg [&_h3]:text-title-md',
-  // Lists. Task lists: Tiptap renders ul[data-type=taskList] > li[data-checked]; GFM HTML uses .contains-task-list.
-  '[&_:is(ul,ol)]:pl-6 [&_ul]:list-disc [&_ol]:list-decimal [&_li]:mt-1',
+  // Block flow.
+  '[&>*+*]:mt-2',
+  '[&>:not(h1,h2,h3,h4,h5,h6)+:is(pre,table,figure,hr,img,div)]:mt-3 [&>:is(pre,table,figure,hr,img,div)+:not(h1,h2,h3,h4,h5,h6)]:mt-3',
+  '[&>:is(h1,h2,h3,h4,h5,h6)+:not(h1,h2,h3,h4,h5,h6)]:mt-1.5',
+  '[&>*+h1]:mt-8 [&>*+h2]:mt-6 [&>*+h3]:mt-5 [&>*+:is(h4,h5,h6)]:mt-4',
+  // Headings: the display scale for h1–h3; h4–h6 stay at body size and are told apart by weight and tone.
+  '[&_:is(h1,h2,h3,h4,h5,h6)]:text-balance [&_:is(h1,h2,h3)]:font-display',
+  '[&_h1]:text-display-md [&_h2]:text-display-sm [&_h3]:text-title-lg',
+  '[&_:is(h4,h5,h6)]:font-semibold [&_h5]:text-soft-foreground [&_h6]:text-muted-foreground',
+  '[&_strong]:font-semibold',
+  // Lists: disc, then ring, then square as they nest.
+  '[&_:is(ul,ol)]:pl-6 [&_ul]:list-disc [&_ul_ul]:list-[circle] [&_ul_ul_ul]:list-[square] [&_ol]:list-decimal',
+  '[&_li]:mt-1 [&_li>*+*]:mt-1',
+  // Task lists. Tiptap renders ul[data-type=taskList] > li[data-checked]; GFM HTML uses .contains-task-list.
   '[&_ul[data-type=taskList]]:list-none [&_ul[data-type=taskList]]:pl-0',
-  '[&_li[data-checked]]:flex [&_li[data-checked]]:gap-2 [&_li[data-checked]>label]:shrink-0 [&_li[data-checked]>div]:min-w-0 [&_li[data-checked]>div]:flex-1',
-  '[&_li[data-checked=true]>div]:text-muted-foreground',
+  '[&_li[data-checked]]:flex [&_li[data-checked]]:gap-2 [&_li[data-checked]>label]:shrink-0 [&_li[data-checked]>div]:mt-0 [&_li[data-checked]>div]:min-w-0 [&_li[data-checked]>div]:flex-1',
+  '[&_li[data-checked=true]>div]:text-muted-foreground [&_li[data-checked=true]>div]:line-through [&_li[data-checked=true]>div]:decoration-current/55',
   '[&_.contains-task-list]:list-none [&_.contains-task-list]:pl-0',
-  '[&_input[type=checkbox]]:accent-primary [&_input[type=checkbox]]:size-4 [&_input[type=checkbox]]:translate-y-0.5',
-  '[&_blockquote]:border-l-2 [&_blockquote]:border-primary [&_blockquote]:pl-4 [&_blockquote]:text-soft-foreground',
-  // Code: inline chips and scrollable blocks.
-  '[&_code]:font-mono [&_code]:text-[0.9em]',
-  '[&_:not(pre)>code]:rounded-xs [&_:not(pre)>code]:bg-muted [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0.5',
-  '[&_pre]:overflow-x-auto [&_pre]:rounded-control [&_pre]:bg-muted [&_pre]:px-4 [&_pre]:py-3 [&_pre]:text-body-sm',
-  '[&_a]:text-primary [&_a]:underline [&_a]:underline-offset-2',
-  '[&_img]:h-auto [&_img]:max-w-full [&_img]:rounded-control',
+  // The kit checkbox instead of the browser's, so a checklist looks the same in every editor and the viewer.
+  '[&_input[type=checkbox]]:size-4 [&_input[type=checkbox]]:shrink-0 [&_input[type=checkbox]]:translate-y-[0.25em] [&_input[type=checkbox]]:appearance-none [&_input[type=checkbox]]:rounded-sm [&_input[type=checkbox]]:border-[1.5px] [&_input[type=checkbox]]:border-input [&_input[type=checkbox]]:bg-background [&_input[type=checkbox]]:bg-[length:80%] [&_input[type=checkbox]]:bg-center [&_input[type=checkbox]]:bg-no-repeat [&_input[type=checkbox]]:align-top [&_input[type=checkbox]]:transition-colors',
+  '[&_input[type=checkbox]:checked]:border-primary [&_input[type=checkbox]:checked]:bg-primary [&_input[type=checkbox]:checked]:bg-[url(data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%2020%2020%27%3E%3Cpolyline%20points=%274.5,10.5%208.5,14.5%2015.5,6%27%20fill=%27none%27%20stroke=%27white%27%20stroke-width=%272.4%27%20stroke-linecap=%27round%27%20stroke-linejoin=%27round%27/%3E%3C/svg%3E)]',
+  // Quote: a bar in the text color, text at full strength.
+  '[&_blockquote]:border-l-[3px] [&_blockquote]:border-current [&_blockquote]:py-[0.1em] [&_blockquote]:pl-[0.95em] [&_blockquote>*+*]:mt-2',
+  // Inline code is a tinted chip in a warm tone; code blocks are quiet panels that scroll sideways.
+  '[&_code]:font-mono [&_code]:tracking-normal',
+  '[&_:not(pre)>code]:rounded-sm [&_:not(pre)>code]:bg-foreground/[0.07] [&_:not(pre)>code]:px-[0.4em] [&_:not(pre)>code]:py-[0.15em] [&_:not(pre)>code]:text-[0.85em] [&_:not(pre)>code]:text-destructive-surface-foreground',
+  '[&_pre]:overflow-x-auto [&_pre]:rounded-control [&_pre]:bg-muted [&_pre]:px-5 [&_pre]:py-4 [&_pre]:text-body-sm [&_pre]:[tab-size:2]',
+  // Links keep the text color; the underline carries them and firms up on hover.
+  '[&_a:not([data-slot])]:underline [&_a:not([data-slot])]:decoration-current/40 [&_a:not([data-slot])]:decoration-1 [&_a:not([data-slot])]:underline-offset-[0.2em] [&_a:not([data-slot])]:transition-colors',
+  '[&_a:not([data-slot])]:hover:text-primary [&_a:not([data-slot])]:hover:decoration-current',
+  '[&_img]:h-auto [&_img]:max-w-full [&_img]:rounded-md',
   '[&_hr]:border-border',
   // Tables scroll sideways instead of widening the page (Tiptap wraps them in .tableWrapper).
-  '[&_.tableWrapper]:overflow-x-auto [&_table]:w-full [&_table]:border-collapse [&_table]:text-body-sm',
-  '[&_:is(th,td)]:border [&_:is(th,td)]:border-border [&_:is(th,td)]:px-3 [&_:is(th,td)]:py-2 [&_:is(th,td)]:text-left [&_:is(th,td)]:align-top',
+  '[&_.tableWrapper]:overflow-x-auto [&_table]:w-full [&_table]:border-collapse [&_table]:text-label [&_table]:leading-[1.45]',
+  '[&_:is(th,td)]:min-w-30 [&_:is(th,td)]:border [&_:is(th,td)]:border-border [&_:is(th,td)]:px-[0.65rem] [&_:is(th,td)]:py-[0.45rem] [&_:is(th,td)]:text-left [&_:is(th,td)]:align-top',
   '[&_th]:bg-muted [&_th]:font-semibold',
 ].join(' ')
 
@@ -42,7 +64,7 @@ export const editorFrame = [
 
 /** The Tiptap editable area: spacing, empty-document hint, upload placeholders and selected nodes. */
 export const tiptapContent = [
-  '[&_.tiptap]:min-h-40 [&_.tiptap]:px-3 [&_.tiptap]:py-2 [&_.tiptap]:outline-none',
+  '[&_.tiptap]:min-h-40 [&_.tiptap]:p-4 [&_.tiptap]:outline-none',
   '[&_.is-editor-empty:first-child]:before:pointer-events-none [&_.is-editor-empty:first-child]:before:float-left [&_.is-editor-empty:first-child]:before:h-0 [&_.is-editor-empty:first-child]:before:text-subtle-foreground [&_.is-editor-empty:first-child]:before:content-[attr(data-placeholder)]',
   '[&_[data-slot=editor-image-upload]]:block [&_[data-slot=editor-image-upload]]:min-h-24 [&_[data-slot=editor-image-upload]]:animate-pulse [&_[data-slot=editor-image-upload]]:rounded-control [&_[data-slot=editor-image-upload]]:bg-skeleton',
   '[&_[data-slot=editor-image-upload]_img]:max-h-60 [&_[data-slot=editor-image-upload]_img]:opacity-50',

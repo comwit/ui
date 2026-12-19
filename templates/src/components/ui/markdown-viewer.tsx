@@ -42,13 +42,11 @@ export interface MarkdownViewerProps extends Omit<React.ComponentProps<'div'>, '
 const viewerBody = [
   // Block images are lifted into <figure> (rehypeMarkdownFigures); images inside running text stay inline.
   '[&_figure>img]:mx-auto',
-  '[&_figcaption]:mt-2 [&_figcaption]:text-center [&_figcaption]:text-body-sm [&_figcaption]:text-muted-foreground',
+  '[&_figcaption]:mt-2 [&_figcaption]:text-center [&_figcaption]:text-label [&_figcaption]:text-muted-foreground',
   '[&_p_img]:inline-block [&_p_img]:align-middle',
   // GFM task lists: room after the checkbox, nested task lists keep their indent, checked items dim.
-  '[&_.task-list-item>input]:mr-2 [&_li_.contains-task-list]:pl-6',
-  '[&_.task-list-item:has(>input:checked)]:text-muted-foreground',
-  // File cards are links; undo the body link color and underline.
-  '[&_a[data-slot=markdown-file]]:text-foreground [&_a[data-slot=markdown-file]]:no-underline',
+  '[&_.task-list-item>input]:mr-1.5 [&_li_.contains-task-list]:pl-6',
+  '[&_.task-list-item:has(>input:checked)]:text-muted-foreground [&_.task-list-item:has(>input:checked)]:line-through [&_.task-list-item:has(>input:checked)]:decoration-current/55',
 ].join(' ')
 
 /** highlight.js token classes → kit tokens. Status surface foregrounds are re-authored for dark mode. */

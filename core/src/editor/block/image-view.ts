@@ -20,8 +20,9 @@ const CAPTION_COMMIT_MS = 800
 
 /**
  * Image block node view: a skeleton while uploading (the intrinsic aspect ratio reserves the box), an error card
- * with retry/remove, and when ready a centered image with a right-edge resize handle (fixed px width) and a
- * caption field. Styling hooks: `data-slot="editor-image*"`, `data-state` and `data-selected` on the root.
+ * with retry/remove, and when ready a centered image with a resize handle on each edge (fixed px width) and a
+ * caption field. Styling hooks: `data-slot="editor-image*"`, `data-state`, `data-selected` and, while a handle
+ * is dragged, `data-resizing` on the root; `data-side` on each handle.
  */
 class ImageBlockView implements NodeView {
   dom: HTMLElement
@@ -168,10 +169,14 @@ class ImageBlockView implements NodeView {
     }
     frame.append(img)
 
-    const handle = slot('div', 'editor-image-handle')
-    handle.setAttribute('aria-label', labels.resize)
-    handle.addEventListener('pointerdown', (event) => this.onResizeDown(event, frame))
-    frame.append(handle)
+    // One handle on each edge. The image stays centered, so both resize it symmetrically.
+    for (const side of ['left', 'right'] as const) {
+      const handle = slot('div', 'editor-image-handle')
+      handle.setAttribute('data-side', side)
+      handle.setAttribute('aria-label', labels.resize)
+      handle.addEventListener('pointerdown', (event) => this.onResizeDown(event, frame, side))
+      frame.append(handle)
+    }
     figure.append(frame)
 
     const input = slot('input', 'editor-image-caption')
@@ -195,7 +200,7 @@ class ImageBlockView implements NodeView {
     return Number(this.node.attrs.naturalWidth ?? 0) || 0 || this.naturalFallback?.w || 0
   }
 
-  private onResizeDown(event: PointerEvent, frame: HTMLElement) {
+  private onResizeDown(event: PointerEvent, frame: HTMLElement, side: 'left' | 'right') {
     if (!this.view.editable) return
     event.preventDefault()
     event.stopPropagation()
@@ -208,20 +213,23 @@ class ImageBlockView implements NodeView {
     const startWidth =
       stored || (nw ? Math.min(nw, this.maxWidth) : frame.getBoundingClientRect().width)
     const max = Math.min(nw || this.maxWidth, this.maxWidth)
+    const outward = side === 'right' ? 1 : -1
     let liveWidth = startWidth
     let moved = false
 
     const move = (moveEvent: PointerEvent) => {
       moveEvent.preventDefault()
       moved = true
-      // The image is centered, so dragging the right handle by dx grows the width by 2·dx and the handle
+      // The image is centered, so dragging a handle outward by dx grows the width by 2·dx and the handle
       // follows the pointer 1:1.
-      const next = Math.round(startWidth + (moveEvent.clientX - startX) * 2)
+      const next = Math.round(startWidth + (moveEvent.clientX - startX) * outward * 2)
       liveWidth = Math.max(MIN_WIDTH, Math.min(next, max))
       frame.style.width = `${liveWidth}px`
+      this.dom.setAttribute('data-resizing', 'true')
     }
     const up = () => {
       this.detachResize()
+      this.dom.removeAttribute('data-resizing')
       // A press without a drag is not a resize (no save, no clamp).
       if (moved) this.commitWidth(liveWidth)
     }

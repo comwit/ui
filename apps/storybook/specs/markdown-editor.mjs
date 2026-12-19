@@ -20,6 +20,7 @@ export const specs = [
   {
     title: 'MarkdownEditor',
     slug: 'markdown-editor',
+    layout: 'padded',
     covers: ['markdown-editor'],
     imports: [
       { from: '@comwit/ui-templates/markdown-editor', names: ['MarkdownEditor'] },
