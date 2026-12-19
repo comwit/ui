@@ -119,6 +119,12 @@ The templates require `@ssgoi/react` `^8.0.0`. The shell already used the 8.0 in
 - **`TabShell top`** renders content above the tab pages inside the tab group, so it moves with the group. Move a tab-only install banner from `AppShell top` to `TabShell top` and drop its pathname check; `AppShell top` is unchanged for content that stays on every route.
 - **`FloatingBackButton` is a sticky anchor**, no longer `position: fixed`, so it stays inside the app column and moves with its page. Render it first in the screen, before the hero, or use `AppScreen bar="floating"` / `DetailScreen variant="floating"`. An installed copy changes in `app-bar.tsx` and `app-screen.tsx`.
 
+### Upgrading to 0.16.0
+
+- **`editor` is replaced by three markdown editors and a viewer.** `Editor` and `useRichTextEditor` (HTML in and out) are gone. Install `toolbar-editor` (the closest to the old one), `markdown-editor` or `block-editor`, plus `markdown-viewer` to show the result; see [Markdown editors](#markdown-editors). They read and write markdown, so convert stored HTML before loading it.
+- The editor engines are optional peer dependencies of `@comwit/ui` now, installed by the item that needs them: the `@tiptap/*` packages for `toolbar-editor` and `markdown-editor`; `@milkdown/crepe`, `@milkdown/kit`, `@codemirror/language` and `@lezer/highlight` for `block-editor`; `react-markdown` and `remark-gfm` for `markdown-viewer`.
+- The Tiptap packages move to `^3.35.1`.
+
 ## Bottom sheets
 
 `bottom-sheet` rises from the bottom. Drag or tap its top handle to close. Dragging the body also moves the sheet when the body scroller is at the top. The `@comwit/ui` `BottomSheet` primitive owns dragging, distance/velocity thresholds, and nested-scroll handoff. The template maps `--sheet-drag` to translation and `--sheet-drag-progress` to scrim opacity. `popup.sheet()` opens the same sheet.
