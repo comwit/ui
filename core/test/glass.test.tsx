@@ -185,6 +185,32 @@ describe('glass motion', () => {
       expect(frames).toHaveLength(0)
     })
 
+    it('travels between distant tabs without highlighting the middle icon or bouncing past the capsule', () => {
+      const { getByText, getByTestId } = render(<Nav />)
+      const indicator = getByTestId('indicator')
+      fireEvent.click(getByText('c'))
+      for (let frame = 0; frame < 90; frame++) {
+        run(1)
+        expect(getByText('b').hasAttribute('data-under')).toBe(false)
+        expect(parseFloat(indicator.style.getPropertyValue('--indicator-shift'))).toBeLessThan(2)
+        expect(Number(indicator.style.getPropertyValue('--indicator-lift'))).toBeLessThanOrEqual(1)
+        expect(Number(indicator.style.getPropertyValue('--indicator-stretch-x'))).toBeLessThanOrEqual(1.11)
+      }
+      expect(indicator.style.getPropertyValue('--indicator-shift')).toBe('0px')
+    })
+
+    it('preserves selection and drag targeting without animation under reduced motion', () => {
+      vi.stubGlobal('matchMedia', () => ({ matches: true }))
+      const onChange = vi.fn()
+      const { getByText, getByTestId } = render(<Nav onChange={onChange} />)
+      fireEvent.pointerDown(getByText('a'), { pointerId: 1, button: 0, clientX: 50 })
+      fireEvent.pointerMove(window, { pointerId: 1, clientX: 240 })
+      run(10)
+      expect(getByTestId('indicator').hasAttribute('data-lifted')).toBe(false)
+      fireEvent.pointerUp(window, { pointerId: 1, clientX: 240 })
+      expect(onChange.mock.calls).toEqual([['c']])
+    })
+
     it('selects the item a slide is released on, once', () => {
       const onChange = vi.fn()
       const { getByText, getByTestId } = render(<Nav onChange={onChange} />)
@@ -192,6 +218,7 @@ describe('glass motion', () => {
       fireEvent.pointerMove(window, { pointerId: 1, clientX: 240 })
       run(30)
       expect(getByTestId('indicator').hasAttribute('data-lifted')).toBe(true)
+      expect(getByText('c').hasAttribute('data-under')).toBe(true)
       expect(onChange).not.toHaveBeenCalled()
       fireEvent.pointerUp(window, { pointerId: 1, clientX: 240 })
       expect(onChange.mock.calls).toEqual([['c']])

@@ -15,7 +15,7 @@ export const specs = [
         description: 'Tap a tab — the indicator springs across and squashes',
         renderFn: `const [tab, setTab] = React.useState('home')
 return (
-  <div className="w-full max-w-sm rounded-card bg-muted pt-10">
+  <div className="w-full max-w-sm rounded-card bg-linear-to-br from-orange-200 via-sky-200 to-emerald-200 pt-10">
     <BottomNav value={tab} onValueChange={setTab}>
       <BottomNavItem value="home" label="Home" icon={<HouseIcon />} />
       <BottomNavItem value="explore" label="Explore" icon={<CompassIcon />} />
