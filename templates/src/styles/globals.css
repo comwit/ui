@@ -994,18 +994,15 @@
   }
 
   /*
-   * The liquid marker of the bottom navigation, moved by BottomNav.Indicator. At rest it sits in the bar
-   * behind the icon; held or travelling it lifts above the icons, larger than the bar, and bends them.
+   * Keep the moving lens behind icons. Limit deformation even when an app still
+   * uses an older engine with a stronger spring. The capsule keeps its own refraction.
    */
   .nav-indicator {
     z-index: 0;
-    --lift: var(--indicator-lift, 0);
+    --lift: clamp(0, var(--indicator-lift, 0), 1);
     translate: var(--indicator-shift, 0) 0;
-    scale: calc(var(--indicator-stretch-x, 1) * (1 + var(--lift) * 0.26))
-      calc(var(--indicator-stretch-y, 1) * (1 + var(--lift) * 0.46));
-  }
-  .nav-indicator[data-lifted] {
-    z-index: var(--z-raised);
+    scale: clamp(0.98, calc(var(--indicator-stretch-x, 1) + var(--lift) * 0.04), 1.12)
+      clamp(0.96, calc(var(--indicator-stretch-y, 1) + var(--lift) * 0.06), 1.06);
   }
   /* Pressed, the switch thumb becomes a clear drop wider than its track. */
   .switch-thumb {

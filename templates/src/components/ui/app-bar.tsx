@@ -51,7 +51,7 @@ function AppBar({
         // shrink-0: in a fixed-height flex column, the app bar can shrink to its 36px content height. When the exiting page
         // becomes absolute, it returns to 56px and shifts content by the difference. App chrome must never shrink.
         'box-content isolate z-appbar flex h-appbar shrink-0 items-center bg-transparent',
-        'pt-[env(safe-area-inset-top)] pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))]',
+        'pt-[var(--app-safe-area-top,env(safe-area-inset-top))] pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))]',
         behavior === 'flow' ? 'relative' : 'sticky top-0',
         behavior === 'reveal' &&
           'transform-gpu transition-transform duration-slow ease-out focus-within:pointer-events-auto focus-within:translate-y-0',

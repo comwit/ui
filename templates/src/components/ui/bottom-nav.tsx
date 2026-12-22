@@ -5,7 +5,7 @@
  *
  * - Clear glass capsule. The marker springs to the active tab and stretches on the way; under a finger it lifts into a
  *   lens, follows the finger along the bar, and picks the tab it is released on.
- * - Scales to 0.86 on downward scroll (ScrollChrome compact), expanding immediately on press or focus.
+ * - Scales to 0.94 on downward scroll (ScrollChrome compact), expanding immediately on press or focus.
  * - Icons only by default, with labels in aria-label. Touch targets are at least 44px; adds safe-area-inset-bottom.
  *
  * The @comwit/ui BottomNav primitive owns selection, compact mode, expansion, and the marker's springs and gesture.
@@ -68,7 +68,7 @@ function BottomNav({
       data-labels={showLabels ? '' : undefined}
       aria-label={ariaLabel}
       className={cn(
-        'group/nav bottom-0 z-appbar px-[max(0.75rem,env(safe-area-inset-left))] pt-2 pb-[max(0.625rem,env(safe-area-inset-bottom))] shrink-0',
+        'group/nav pointer-events-none bottom-0 z-appbar border-0 bg-transparent px-[max(0.75rem,env(safe-area-inset-left))] pt-2 pb-[max(0.625rem,env(safe-area-inset-bottom))] shrink-0',
         position === 'fixed' ? 'fixed inset-x-0' : 'sticky',
         className
       )}
@@ -76,28 +76,26 @@ function BottomNav({
       {...props}
     >
       {/*
-       * Glass capsule scales to 0.86 when the primitive exposes compact data-state.
+       * Glass capsule scales to 0.94 when the primitive exposes compact data-state.
        * Same rule as AppBar: while a parent page is transformed during a drill transition, WebKit cannot separate
        * the backdrop-filter layer and foreground using z-index alone, so blur disappears. Isolate the capsule
        * and put the tabs on their own compositing layers with transform-gpu.
        */}
       <div
         className={cn(
-          'relative isolate mx-auto grid h-14 w-full max-w-[336px] origin-bottom touch-pan-y rounded-pill p-1',
-          'transition-[scale] duration-(--nav-scale-duration) ease-(--nav-scale-ease)',
-          'group-data-[state=compact]/nav:scale-[0.86]',
-          // The whole bar gives a little while the droplet is up.
-          'has-[[data-lifted]]:scale-[1.025]'
+          'pointer-events-auto relative isolate mx-auto grid h-14 w-full max-w-[336px] origin-bottom touch-pan-y rounded-pill p-1',
+          'transition-[scale] duration-(--nav-scale-duration) ease-(--nav-scale-ease) motion-reduce:transition-none',
+          'group-data-[state=compact]/nav:scale-[0.94]'
         )}
         style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}
       >
         <Glass />
         {items}
         {activeIndex >= 0 ? (
-          // After the icons, so the drop can rise above them and bend them once lifted.
+          // The lens refracts the page behind the tabs. Labels and icons always stay above it.
           <BottomNavPrimitive.Indicator
             data-slot="bottom-nav-indicator"
-            className="nav-indicator pointer-events-none absolute inset-y-1 rounded-pill"
+            className="nav-indicator pointer-events-none absolute inset-y-1 z-0 rounded-pill"
             style={{
               width: `calc((100% - 0.5rem) / ${count})`,
               left: `calc(0.25rem + (100% - 0.5rem) / ${count} * ${activeIndex})`,
@@ -149,9 +147,7 @@ function BottomNavItem({
         pressable,
         'active:scale-100',
         '[&_svg]:size-6 [&_svg]:shrink-0 [&_img]:size-7 [&_img]:object-contain',
-        // Magnified by the droplet above, with a spring.
-        '[&_svg]:transition-[scale,opacity] [&_svg]:duration-(--nav-scale-duration) [&_svg]:ease-(--glass-spring) data-[under]:[&_svg]:scale-125 data-[under]:text-foreground',
-        '[&_img]:transition-[scale,filter,opacity] [&_img]:duration-base data-[under]:[&_img]:scale-125',
+        'data-[under]:text-foreground [&_img]:transition-[filter,opacity] [&_img]:duration-base',
         'text-foreground/75 hover:text-foreground [&_img]:opacity-65 [&_img]:grayscale-[0.72]',
         'data-[state=active]:text-foreground data-[state=active]:[&_img]:opacity-100 data-[state=active]:[&_img]:grayscale-0',
         className
