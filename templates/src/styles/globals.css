@@ -994,8 +994,8 @@
   }
 
   /*
-   * Keep the moving lens behind icons. Limit deformation even when an app still
-   * uses an older engine with a stronger spring. The capsule keeps its own refraction.
+   * Keep the moving marker behind icons. Limit deformation even when an app still
+   * uses an older engine with a stronger spring.
    */
   .nav-indicator {
     z-index: 0;
@@ -1025,15 +1025,14 @@
     backdrop-filter: blur(1px) saturate(150%);
   }
   /*
-   * One drop of glass from rest to lift and back: only its size, light and shadow follow the lift, so nothing is
-   * swapped when it settles.
+   * A quiet pool behind the active tab, with no rim or lens of its own: the capsule is the one piece of glass.
+   * It casts a faint shadow only while it is lifted, under a finger or on its way to another tab.
    */
-  .nav-indicator-lens {
+  .nav-indicator-drop {
     --drop: clamp(0, var(--indicator-lift, 0), 1);
-    box-shadow:
-      var(--glass-rim),
-      0 calc(2px + var(--drop) * 4px) calc(7px + var(--drop) * 11px)
-        rgb(16 24 40 / calc(0.14 + var(--drop) * 0.08));
+    background-color: color-mix(in srgb, var(--foreground) 8%, transparent);
+    box-shadow: 0 calc(var(--drop) * 2px) calc(var(--drop) * 10px)
+      rgb(16 24 40 / calc(var(--drop) * 0.1));
   }
 }
 

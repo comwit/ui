@@ -224,6 +224,51 @@ describe('glass motion', () => {
       expect(onChange.mock.calls).toEqual([['c']])
     })
 
+    it('stays on a tapped item until a router moves the value, and returns if it never does', () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      // A router changes the value later, when the next page arrives.
+      const routed = (value: string) => (
+        <BottomNav.Root value={value}>
+          <div data-track="">
+            {['a', 'b', 'c'].map((item, index) => (
+              <BottomNav.Item key={item} value={item} data-left={index * WIDTH}>
+                {item}
+              </BottomNav.Item>
+            ))}
+            <BottomNav.Indicator
+              data-testid="indicator"
+              data-left={['a', 'b', 'c'].indexOf(value) * WIDTH}
+            />
+          </div>
+        </BottomNav.Root>
+      )
+      const { getByText, getByTestId, rerender } = render(routed('a'))
+      const indicator = getByTestId('indicator')
+      const shift = () => indicator.style.getPropertyValue('--indicator-shift')
+
+      fireEvent.pointerDown(getByText('c'), { pointerId: 1, button: 0, clientX: 250 })
+      fireEvent.pointerUp(window, { pointerId: 1, clientX: 250 })
+      fireEvent.click(getByText('c'))
+      run(90)
+      expect(shift()).toBe('200px')
+      expect(indicator.hasAttribute('data-lifted')).toBe(false)
+      expect(getByText('c').hasAttribute('data-under')).toBe(true)
+
+      rerender(routed('c'))
+      expect(shift()).toBe('0px')
+      expect(getByText('c').hasAttribute('data-under')).toBe(false)
+      run(5)
+
+      fireEvent.click(getByText('a'))
+      run(90)
+      expect(shift()).toBe('-200px')
+      act(() => void vi.advanceTimersByTime(2000))
+      run(90)
+      expect(shift()).toBe('0px')
+      expect(getByText('a').hasAttribute('data-under')).toBe(false)
+      vi.useRealTimers()
+    })
+
     it('leaves the selection alone when the browser takes the gesture', () => {
       const onChange = vi.fn()
       const { getByText } = render(<Nav onChange={onChange} />)
