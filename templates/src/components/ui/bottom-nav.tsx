@@ -3,8 +3,8 @@
 /**
  * BottomNav — floating glass capsule tab bar.
  *
- * - Clear glass capsule. The marker springs to the active tab and stretches on the way; under a finger it lifts into a
- *   lens, follows the finger along the bar, and picks the tab it is released on.
+ * - Clear glass capsule with a quiet marker behind the active tab. The marker goes to a tab the moment it is pressed,
+ *   stretches on the way, follows a finger along the bar, and picks the tab it is released on.
  * - Scales to 0.94 on downward scroll (ScrollChrome compact), expanding immediately on press or focus.
  * - Icons only by default, with labels in aria-label. Touch targets are at least 44px; adds safe-area-inset-bottom.
  *
@@ -92,7 +92,7 @@ function BottomNav({
         <Glass />
         {items}
         {activeIndex >= 0 ? (
-          // The lens refracts the page behind the tabs. Labels and icons always stay above it.
+          // A flat marker: the capsule is the only glass. Labels and icons always stay above it.
           <BottomNavPrimitive.Indicator
             data-slot="bottom-nav-indicator"
             className="nav-indicator pointer-events-none absolute inset-y-1 z-0 rounded-pill"
@@ -101,7 +101,7 @@ function BottomNav({
               left: `calc(0.25rem + (100% - 0.5rem) / ${count} * ${activeIndex})`,
             }}
           >
-            <Glass className="nav-indicator-lens" opacity={0.12} blur={0} bend={0.5} />
+            <span className="nav-indicator-drop absolute inset-0 rounded-[inherit]" />
           </BottomNavPrimitive.Indicator>
         ) : null}
       </div>
@@ -148,6 +148,8 @@ function BottomNavItem({
         'active:scale-100',
         '[&_svg]:size-6 [&_svg]:shrink-0 [&_img]:size-7 [&_img]:object-contain',
         'data-[under]:text-foreground [&_img]:transition-[filter,opacity] [&_img]:duration-base',
+        // A chosen tab lights up before the router moves the value (image icons).
+        'data-[under]:[&_img]:opacity-100 data-[under]:[&_img]:grayscale-0',
         'text-foreground/75 hover:text-foreground [&_img]:opacity-65 [&_img]:grayscale-[0.72]',
         'data-[state=active]:text-foreground data-[state=active]:[&_img]:opacity-100 data-[state=active]:[&_img]:grayscale-0',
         className
