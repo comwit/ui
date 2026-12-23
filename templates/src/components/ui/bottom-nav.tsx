@@ -3,7 +3,7 @@
 /**
  * BottomNav — floating glass capsule tab bar.
  *
- * - Clear glass capsule with a quiet marker behind the active tab. The marker goes to a tab the moment it is pressed,
+ * - Clear glass capsule with a drop of glass behind the active tab. The drop goes to a tab the moment it is pressed,
  *   stretches on the way, follows a finger along the bar, and picks the tab it is released on.
  * - Scales to 0.94 on downward scroll (ScrollChrome compact), expanding immediately on press or focus.
  * - Icons only by default, with labels in aria-label. Touch targets are at least 44px; adds safe-area-inset-bottom.
@@ -92,7 +92,7 @@ function BottomNav({
         <Glass />
         {items}
         {activeIndex >= 0 ? (
-          // A flat marker: the capsule is the only glass. Labels and icons always stay above it.
+          // The drop refracts the page behind the tabs. Labels and icons always stay above it.
           <BottomNavPrimitive.Indicator
             data-slot="bottom-nav-indicator"
             className="nav-indicator pointer-events-none absolute inset-y-1 z-0 rounded-pill"
@@ -101,7 +101,7 @@ function BottomNav({
               left: `calc(0.25rem + (100% - 0.5rem) / ${count} * ${activeIndex})`,
             }}
           >
-            <span className="nav-indicator-drop absolute inset-0 rounded-[inherit]" />
+            <Glass className="nav-indicator-lens" opacity={0.12} blur={0} bend={0.5} />
           </BottomNavPrimitive.Indicator>
         ) : null}
       </div>
