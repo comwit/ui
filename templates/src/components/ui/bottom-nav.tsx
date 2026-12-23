@@ -3,7 +3,7 @@
 /**
  * BottomNav — floating glass capsule tab bar.
  *
- * - Clear glass capsule with a quiet marker behind the active tab. The marker goes to a tab the moment it is pressed,
+ * - Clear glass capsule with a light gray marker behind the active tab. The marker goes to a tab the moment it is pressed,
  *   stretches on the way, follows a finger along the bar, and picks the tab it is released on.
  * - Scales to 0.94 on downward scroll (ScrollChrome compact), expanding immediately on press or focus.
  * - Icons only by default, with labels in aria-label. Touch targets are at least 44px; adds safe-area-inset-bottom.

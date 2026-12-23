@@ -92,6 +92,7 @@
   --glass-veil: #ffffff; /* Film of the blur, frosted, and fade variants. */
   --glass-edge: rgba(255, 255, 255, 0.5); /* Hairline around the rim. */
   --glass-outline: rgba(16, 24, 40, 0.1); /* Dark hairline that outlines glass on white. */
+  --glass-drop: rgb(118 120 130 / 0.16); /* Marker behind the active tab of the tab bar. */
   --glass-split-cool: rgba(110, 190, 255, 0.6); /* Light split at the left edge. */
   --glass-split-warm: rgba(255, 160, 120, 0.5); /* Light split at the right edge. */
   --glass-glow: rgba(255, 255, 255, 0.5); /* Light gathered under a press. */
@@ -245,6 +246,7 @@
   --glass-veil: #1e1f22;
   --glass-edge: rgba(255, 255, 255, 0.16);
   --glass-outline: rgba(0, 0, 0, 0.3);
+  --glass-drop: rgb(150 152 162 / 0.22);
   --glass-split-cool: rgba(110, 190, 255, 0.4);
   --glass-split-warm: rgba(255, 160, 120, 0.34);
   --glass-glow: rgba(255, 255, 255, 0.26);
@@ -1025,12 +1027,13 @@
     backdrop-filter: blur(1px) saturate(150%);
   }
   /*
-   * A quiet pool behind the active tab, with no rim or lens of its own: the capsule is the one piece of glass.
-   * It casts a faint shadow only while it is lifted, under a finger or on its way to another tab.
+   * A light gray, slightly see-through pool behind the active tab, with no rim or lens of its own: the capsule is
+   * the one piece of glass. It casts a faint shadow only while it is lifted, under a finger or on its way to
+   * another tab.
    */
   .nav-indicator-drop {
     --drop: clamp(0, var(--indicator-lift, 0), 1);
-    background-color: color-mix(in srgb, var(--foreground) 8%, transparent);
+    background-color: var(--glass-drop);
     box-shadow: 0 calc(var(--drop) * 2px) calc(var(--drop) * 10px)
       rgb(16 24 40 / calc(var(--drop) * 0.1));
   }
