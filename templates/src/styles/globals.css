@@ -92,7 +92,7 @@
   --glass-veil: #ffffff; /* Film of the blur, frosted, and fade variants. */
   --glass-edge: rgba(255, 255, 255, 0.5); /* Hairline around the rim. */
   --glass-outline: rgba(16, 24, 40, 0.1); /* Dark hairline that outlines glass on white. */
-  --glass-drop-outline: rgba(16, 24, 40, 0.05); /* The same hairline for the drop inside the tab bar. */
+  --glass-drop: rgb(118 120 130 / 0.16); /* Marker behind the active tab of the tab bar. */
   --glass-split-cool: rgba(110, 190, 255, 0.6); /* Light split at the left edge. */
   --glass-split-warm: rgba(255, 160, 120, 0.5); /* Light split at the right edge. */
   --glass-glow: rgba(255, 255, 255, 0.5); /* Light gathered under a press. */
@@ -246,7 +246,7 @@
   --glass-veil: #1e1f22;
   --glass-edge: rgba(255, 255, 255, 0.16);
   --glass-outline: rgba(0, 0, 0, 0.3);
-  --glass-drop-outline: rgba(0, 0, 0, 0.16);
+  --glass-drop: rgb(150 152 162 / 0.22);
   --glass-split-cool: rgba(110, 190, 255, 0.4);
   --glass-split-warm: rgba(255, 160, 120, 0.34);
   --glass-glow: rgba(255, 255, 255, 0.26);
@@ -1027,19 +1027,15 @@
     backdrop-filter: blur(1px) saturate(150%);
   }
   /*
-   * A drop of glass inside the glass capsule. The capsule already carries the outline, the prism split and the
-   * shadow, so the drop keeps only a thin bright rim: doubled, they read as a heavy border. Its shadow is faint at
-   * rest and grows a little while it is lifted, under a finger or on its way to another tab.
+   * A light gray, slightly see-through pool behind the active tab, with no rim or lens of its own: the capsule is
+   * the one piece of glass. It casts a faint shadow only while it is lifted, under a finger or on its way to
+   * another tab.
    */
-  .nav-indicator-lens {
+  .nav-indicator-drop {
     --drop: clamp(0, var(--indicator-lift, 0), 1);
-    --glass-rim:
-      inset 0 0 0 0.5px var(--glass-edge), inset 0 0 0 0.5px var(--glass-drop-outline),
-      inset 0 1px 1.5px -0.5px var(--glass-edge), inset 0 -3px 5px -4px var(--glass-edge);
-    box-shadow:
-      var(--glass-rim),
-      0 calc(1px + var(--drop) * 2px) calc(3px + var(--drop) * 9px)
-        rgb(16 24 40 / calc(0.05 + var(--drop) * 0.06));
+    background-color: var(--glass-drop);
+    box-shadow: 0 calc(var(--drop) * 2px) calc(var(--drop) * 10px)
+      rgb(16 24 40 / calc(var(--drop) * 0.1));
   }
 }
 
