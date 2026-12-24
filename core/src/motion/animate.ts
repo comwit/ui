@@ -8,15 +8,12 @@
 import type { Integrator, Rest } from './physics'
 import { FRAME_MS, sampleTrack, simulate, type Track } from './simulate'
 
-export interface AnimateOptions {
-  /** What moves the values: spring(), doubleSpring(), inertia(), or an integrator of your own. */
-  physics: Integrator
-  from: readonly number[]
-  to: readonly number[]
-  /** Starting velocity per second, in the units of the values. Pass the sampled velocity of the motion being replaced. */
-  velocity?: readonly number[]
-  /** Style for one sample of the values. Called once per frame while baking; nothing runs during playback. */
-  frame: (values: readonly number[]) => Keyframe
+export interface PlaybackOptions {
+  /**
+   * Style for one sample of the values, and their velocities per second. Called once per frame while baking;
+   * nothing runs during playback.
+   */
+  frame: (values: readonly number[], velocities: readonly number[]) => Keyframe
   /** Defaults to 'both': the first frame applies before playback starts and the last one stays until cancel(). */
   fill?: FillMode
   /** 'add' draws the keyframes on top of the element's own value of each property instead of replacing it. */
@@ -30,6 +27,17 @@ export interface AnimateOptions {
   advance?: boolean
   /** Hold the first frame for this many ms before playing, as for the later children of a staggered entrance. */
   delay?: number
+  /** Animate a pseudo-element of the element, such as '::after', instead of the element. */
+  pseudoElement?: string
+}
+
+export interface AnimateOptions extends PlaybackOptions {
+  /** What moves the values: spring(), doubleSpring(), inertia(), or an integrator of your own. */
+  physics: Integrator
+  from: readonly number[]
+  to: readonly number[]
+  /** Starting velocity per second, in the units of the values. Pass the sampled velocity of the motion being replaced. */
+  velocity?: readonly number[]
   rest?: Rest
 }
 
@@ -72,14 +80,28 @@ function settled(to: readonly number[]): MotionAnimation {
 }
 
 export function animate(element: Element, options: AnimateOptions): MotionAnimation {
-  const { physics, from, to, velocity, frame, fill = 'both', composite, advance, rest } = options
+  const { physics, from, to, velocity, rest, ...playback } = options
+  if (!canAnimate(element)) return settled(to)
+  return animateTrack(element, simulate(physics, from, to, velocity, rest), playback)
+}
+
+/**
+ * Plays a track that is already simulated. animate() is this after simulate(); use it directly for a track from
+ * simulateSystem(), and to play one track on several elements, each with its own `frame`, in step.
+ */
+export function animateTrack(
+  element: Element,
+  track: Track,
+  options: PlaybackOptions
+): MotionAnimation {
+  const { frame, fill = 'both', composite, advance, pseudoElement } = options
   const delay = Math.max(0, options.delay ?? 0)
+  const last = track.positions.length - 1
+  const to = track.positions[last]!
   if (!canAnimate(element)) return settled(to)
 
-  const track: Track = simulate(physics, from, to, velocity, rest)
-  const last = track.positions.length - 1
   const keyframes = track.positions.map((values, index) => ({
-    ...frame(values),
+    ...frame(values, track.velocities[index]!),
     offset: index / last,
   }))
   const animation = element.animate(keyframes, {
@@ -88,6 +110,7 @@ export function animate(element: Element, options: AnimateOptions): MotionAnimat
     fill,
     ...(composite ? { composite } : null),
     ...(delay ? { delay } : null),
+    ...(pseudoElement ? { pseudoElement } : null),
   })
   if (advance) animation.currentTime = Math.min(FRAME_MS, track.duration)
   let cancelled = false

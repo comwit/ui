@@ -6,12 +6,17 @@
  * Indicator is the liquid marker behind the active item. Place it at the active item with ordinary CSS; the
  * primitive springs it there from where it was, stretches it with its speed, lifts it under a finger, and lets the
  * finger slide along the bar to choose an item. A chosen item keeps the marker while `value` catches up (a router
- * changes it when the next page arrives), for up to two seconds. It writes CSS variables and never renders React:
- *   --indicator-shift      px from its resting place
- *   --indicator-stretch-x, --indicator-stretch-y
- *   --indicator-lift       0 at rest, 1 while held or travelling
- * and data-lifted from the moment it lifts until it lands. Only the item under a pointer-held marker, or the chosen
- * item until `value` follows, carries data-under.
+ * changes it when the next page arrives), for up to two seconds.
+ *
+ * The motion is simulated when a finger or the selection changes it and played by the Web Animations API (the
+ * engine behind Presence, see ./motion): `translate` and `scale` keyframes on the marker, which the compositor
+ * keeps playing while the tap's own work, a route change, holds the main thread. Nothing runs per frame and React
+ * never renders. `pose` turns the three values into a keyframe when the default look is not wanted:
+ *   shift     px from its resting place
+ *   stretch   0 at rest, up to 0.1 at speed
+ *   lift      0 at rest, 1 while held or travelling
+ * The marker carries data-lifted from the moment it lifts until it lands. Only the item under the finger, or the
+ * chosen item until `value` follows, carries data-under.
  */
 
 import * as React from 'react'
@@ -20,12 +25,10 @@ import { composeEventHandlers } from './internal/compose-event-handlers'
 import { createContext } from './internal/context'
 import { useComposedRefs } from './internal/compose-refs'
 import { useLayoutEffect } from './internal/use-layout-effect'
-import {
-  advanceGlassSpring,
-  createGlassLoop,
-  glassSpring,
-  prefersReducedMotion,
-} from './glass/motion'
+import { prefersReducedMotion } from './motion/animate'
+import { createDrive } from './motion/drive'
+import { spring } from './motion/physics'
+import { FRAME_MS, type Track } from './motion/simulate'
 import { Primitive } from './internal/primitive'
 import { useControllableState } from './internal/use-controllable-state'
 import { useScrollChrome } from './scroll-chrome'
@@ -107,7 +110,24 @@ BottomNavItem.displayName = ITEM_NAME
 
 const INDICATOR_NAME = 'BottomNavIndicator'
 
-type BottomNavIndicatorProps = React.ComponentPropsWithoutRef<typeof Primitive.span>
+/** The marker mid-flight. */
+interface BottomNavIndicatorPose {
+  /** px from its resting place. */
+  shift: number
+  /** 0 at rest, up to 0.1 at speed. */
+  stretch: number
+  /** 0 at rest, 1 while held or travelling. */
+  lift: number
+}
+
+interface BottomNavIndicatorProps extends React.ComponentPropsWithoutRef<typeof Primitive.span> {
+  /**
+   * The marker's style for one sample of its motion. Called while the motion is baked into keyframes, never
+   * during playback. Return compositor properties (`translate`, `scale`, `transform`, `opacity`) to keep the
+   * motion off the main thread. Defaults to a slide that widens with speed and swells a little while lifted.
+   */
+  pose?: (pose: BottomNavIndicatorPose) => Keyframe
+}
 
 /** Movement before a press becomes a slide, in px. */
 const SLOP = 8
@@ -115,82 +135,131 @@ const SLOP = 8
 const CHOSEN_WAIT = 2000
 const DISABLED = ':disabled, [aria-disabled="true"]'
 
+const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value))
+const round = (value: number) => Math.round(value * 1e3) / 1e3
+const defaultPose = ({ shift, stretch, lift }: BottomNavIndicatorPose): Keyframe => ({
+  translate: `${round(shift)}px 0`,
+  scale: `${round(clamp(1 + stretch + lift * 0.04, 0.98, 1.12))} ${round(clamp(1 - stretch * 0.6 + lift * 0.06, 0.96, 1.06))}`,
+})
+
 const BottomNavIndicator = React.forwardRef<HTMLSpanElement, BottomNavIndicatorProps>(
   (props, forwardedRef) => {
+    const { pose, ...indicatorProps } = props
     const { value } = useBottomNavContext(INDICATOR_NAME)
     const ref = React.useRef<HTMLSpanElement>(null)
     const composedRef = useComposedRefs(forwardedRef, ref)
     const retarget = React.useRef<() => void>(() => undefined)
+    const poseRef = React.useRef(pose)
+    useLayoutEffect(() => {
+      poseRef.current = pose
+    })
 
     useLayoutEffect(() => {
       const indicator = ref.current
       const track = indicator?.offsetParent
       if (!indicator || !(track instanceof HTMLElement)) return
-      // The lens ported in glass/motion eases with these constants; stretch follows its drag.
-      const shift = glassSpring(0, 360, 32)
-      const stretch = glassSpring(0, 300, 32)
-      const lift = glassSpring(0, 360, 34)
-      let held: { id: number; startX: number; from: HTMLElement; slid: boolean } | null = null
+      let held: {
+        id: number
+        startX: number
+        from: HTMLElement
+        over: HTMLElement
+        slid: boolean
+      } | null = null
       // The item a tap, a slide or a key chose, while `value` has yet to follow.
       let chosen: HTMLElement | null = null
       let chosenTimer = 0
+      let landTimer = 0
       let swallowUntil = 0
       let lifted = false
       let under: HTMLElement | null = null
       let rest = indicator.offsetLeft
+      /** Where the marker is heading, in px from its resting place. */
+      let target = 0
       // Layout is read when a gesture or a selection starts, never per frame.
       let home = 0
       let stops: { item: HTMLElement; center: number; half: number; enabled: boolean }[] = []
 
       const measure = () => {
         home = indicator.offsetLeft + indicator.offsetWidth / 2
-        stops = Array.from(track.querySelectorAll<HTMLElement>('[data-bottom-nav-item]'), (item) => ({
-          item,
-          center: item.offsetLeft + item.offsetWidth / 2,
-          half: item.offsetWidth / 2,
-          enabled: !item.matches(DISABLED),
-        }))
+        stops = Array.from(
+          track.querySelectorAll<HTMLElement>('[data-bottom-nav-item]'),
+          (item) => ({
+            item,
+            center: item.offsetLeft + item.offsetWidth / 2,
+            half: item.offsetWidth / 2,
+            enabled: !item.matches(DISABLED),
+          })
+        )
       }
       const stopOf = (item: HTMLElement) => stops.find((stop) => stop.item === item)
-      const write = () => {
-        const set = (name: string, amount: number, unit = '') =>
-          indicator.style.setProperty(name, `${Math.round(amount * 1e3) / 1e3}${unit}`)
-        set('--indicator-shift', shift.value, 'px')
-        set('--indicator-stretch-x', 1 + stretch.value)
-        set('--indicator-stretch-y', 1 - stretch.value * 0.6)
-        set('--indicator-lift', Math.min(1, Math.max(0, lift.value)))
-        const wasLifted = lifted
-        lifted = lift.target === 1 ? lift.value > 0.01 : lifted && lift.value > 0.15
-        if (lifted !== wasLifted) indicator.toggleAttribute('data-lifted', lifted)
-        // Only the item under a held marker, or the chosen one, is highlighted. Travelling between distant tabs
-        // must not flash the icons in between.
-        const at = home + shift.value
-        const next =
-          chosen ??
-          (lifted && held
-            ? (stops.find((stop) => Math.abs(stop.center - at) < stop.half)?.item ?? null)
-            : null)
+      const setLifted = (next: boolean) => {
+        if (next === lifted) return
+        lifted = next
+        indicator.toggleAttribute('data-lifted', next)
+      }
+      /**
+       * Only the item under the finger, or the chosen one, is highlighted. The marker passing over the icons
+       * between two distant tabs must not flash them.
+       */
+      const mark = () => {
+        const next = chosen ?? (held && !prefersReducedMotion() ? held.over : null)
         if (next === under) return
         under?.removeAttribute('data-under')
         next?.setAttribute('data-under', '')
         under = next
       }
-      const loop = createGlassLoop((seconds) => {
-        const sliding = advanceGlassSpring(shift, seconds, 0.05)
-        stretch.target = Math.min(0.1, Math.abs(shift.velocity) / 6000)
-        lift.target = held || Math.abs(shift.target - shift.value) > 3 ? 1 : 0
-        const stretching = advanceGlassSpring(stretch, seconds)
-        const lifting = advanceGlassSpring(lift, seconds)
-        write()
-        return sliding || stretching || lifting
+      /** data-lifted follows the lift of the motion that was just handed to the browser. */
+      const showLift = (baked: Track) => {
+        window.clearTimeout(landTimer)
+        const lifts = baked.positions.map((row) => row[2] ?? 0)
+        // Held under a finger, it stays up when the motion ends.
+        if ((lifts[lifts.length - 1] ?? 0) >= 0.5) {
+          if (lifts.some((amount) => amount > 0.01)) setLifted(true)
+          return
+        }
+        let last = lifts.length - 1
+        while (last >= 0 && lifts[last]! <= 0.15) last -= 1
+        if (last < 0) return setLifted(false)
+        setLifted(true)
+        landTimer = window.setTimeout(() => setLifted(false), (last + 1) * FRAME_MS)
+      }
+      // The lens ported in glass/motion eases with these constants; stretch follows the marker's speed.
+      const drive = createDrive({
+        values: [
+          { physics: spring({ stiffness: 360, damping: 32 }), rest: { delta: 0.05, speed: 1 } },
+          { physics: spring({ stiffness: 300, damping: 32 }), rest: { delta: 0.001, speed: 0.02 } },
+          { physics: spring({ stiffness: 360, damping: 34 }), rest: { delta: 0.001, speed: 0.02 } },
+        ],
+        substeps: 4,
+        couple([shift], targets) {
+          targets[1] = Math.min(0.1, Math.abs(shift!.velocity) / 6000)
+          targets[2] = held || Math.abs(targets[0]! - shift!.position) > 3 ? 1 : 0
+        },
+        parts: () => [
+          {
+            element: indicator,
+            frame: ([shift = 0, stretch = 0, lift = 0]) =>
+              (poseRef.current ?? defaultPose)({ shift, stretch, lift: clamp(lift, 0, 1) }),
+          },
+        ],
+        onPlay: showLift,
+        onRest: ([, , lift = 0]) => {
+          if (lift >= 0.5) return
+          window.clearTimeout(landTimer)
+          setLifted(false)
+        },
       })
+      const head = (to: number, advance = true) => {
+        target = to
+        mark()
+        if (!prefersReducedMotion()) drive.to([to, 0, 0], { advance })
+      }
 
       /** Rest where `value` puts the marker. */
       const settle = () => {
         window.clearTimeout(chosenTimer)
         chosen = null
-        shift.target = 0
-        if (!prefersReducedMotion()) loop.wake()
+        head(0)
       }
       /**
        * Stay on a chosen item instead of returning to the old one. A router changes `value` only when the next page
@@ -203,11 +272,11 @@ const BottomNavIndicator = React.forwardRef<HTMLSpanElement, BottomNavIndicatorP
         if (prefersReducedMotion() || !stop?.enabled || Math.abs(stop.center - home) < 1)
           return settle()
         chosen = item
-        shift.target = stop.center - home
         chosenTimer = window.setTimeout(settle, CHOSEN_WAIT)
-        loop.wake()
+        head(stop.center - home)
       }
 
+      /** The enabled item nearest the finger, and where along the bar the marker follows it to. */
       const follow = (event: PointerEvent) => {
         const box = track.getBoundingClientRect()
         const x = ((event.clientX - box.left) * track.offsetWidth) / (box.width || 1)
@@ -215,10 +284,10 @@ const BottomNavIndicator = React.forwardRef<HTMLSpanElement, BottomNavIndicatorP
         if (!all.length) return null
         const centers = all.map((stop) => stop.center)
         const clamped = Math.min(Math.max(...centers), Math.max(Math.min(...centers), x))
-        if (!prefersReducedMotion()) shift.target = clamped - home
-        return all.reduce((near, stop) =>
+        const item = all.reduce((near, stop) =>
           Math.abs(stop.center - clamped) < Math.abs(near.center - clamped) ? stop : near
         ).item
+        return { item, to: clamped - home }
       }
 
       const down = (event: PointerEvent) => {
@@ -228,11 +297,8 @@ const BottomNavIndicator = React.forwardRef<HTMLSpanElement, BottomNavIndicatorP
         window.clearTimeout(chosenTimer)
         chosen = null
         measure()
-        held = { id: event.pointerId, startX: event.clientX, from: item, slid: false }
-        if (!prefersReducedMotion()) {
-          shift.target = (stopOf(item)?.center ?? home) - home
-          loop.wake()
-        }
+        held = { id: event.pointerId, startX: event.clientX, from: item, over: item, slid: false }
+        head((stopOf(item)?.center ?? home) - home)
         window.addEventListener('pointermove', move, { passive: true })
         window.addEventListener('pointerup', up)
         window.addEventListener('pointercancel', cancel)
@@ -241,10 +307,10 @@ const BottomNavIndicator = React.forwardRef<HTMLSpanElement, BottomNavIndicatorP
         if (event.pointerId !== held?.id) return
         if (Math.abs(event.clientX - held.startX) > SLOP) held.slid = true
         if (!held.slid) return
-        if (!prefersReducedMotion()) {
-          follow(event)
-          loop.wake()
-        }
+        const followed = follow(event)
+        if (!followed) return
+        held.over = followed.item
+        head(followed.to)
       }
       const release = (item: HTMLElement | null) => {
         held = null
@@ -262,7 +328,7 @@ const BottomNavIndicator = React.forwardRef<HTMLSpanElement, BottomNavIndicatorP
         const { slid, from } = held
         // A touch keeps reporting the pressed item as its target, so ask what is under the finger.
         const over = document.elementFromPoint?.(event.clientX, event.clientY) ?? null
-        const item = slid ? follow(event) : from.contains(over) ? from : null
+        const item = slid ? (follow(event)?.item ?? null) : from.contains(over) ? from : null
         release(item)
         // A slide may or may not end in a native click depending on the browser, so it is replaced by one of ours.
         if (!slid || !item) return
@@ -290,18 +356,16 @@ const BottomNavIndicator = React.forwardRef<HTMLSpanElement, BottomNavIndicatorP
         chosen = null
         rest = next
         measure()
-        if (prefersReducedMotion()) return
         // Same spot on screen, new resting place.
-        shift.value += moved
-        shift.target = held ? shift.target + moved : 0
-        write()
-        loop.wake()
+        if (!prefersReducedMotion()) drive.offset(0, moved)
+        head(held ? target + moved : 0)
       }
       const observer = new ResizeObserver(() => {
         rest = indicator.offsetLeft
         measure()
         const stop = chosen && stopOf(chosen)
-        if (stop) shift.target = stop.center - home
+        // The new layout has not been painted, so there is no pose on screen to skip past.
+        if (stop && stop.center - home !== target) head(stop.center - home, false)
       })
       observer.observe(track)
       measure()
@@ -311,8 +375,9 @@ const BottomNavIndicator = React.forwardRef<HTMLSpanElement, BottomNavIndicatorP
       return () => {
         retarget.current = () => undefined
         observer.disconnect()
-        loop.stop()
+        drive.stop()
         window.clearTimeout(chosenTimer)
+        window.clearTimeout(landTimer)
         under?.removeAttribute('data-under')
         track.removeEventListener('pointerdown', down)
         track.removeEventListener('click', click, true)
@@ -325,7 +390,7 @@ const BottomNavIndicator = React.forwardRef<HTMLSpanElement, BottomNavIndicatorP
 
     useLayoutEffect(() => retarget.current(), [value])
 
-    return <Primitive.span aria-hidden="true" {...props} ref={composedRef} />
+    return <Primitive.span aria-hidden="true" {...indicatorProps} ref={composedRef} />
   }
 )
 BottomNavIndicator.displayName = INDICATOR_NAME
@@ -337,4 +402,9 @@ const Item = BottomNavItem
 const Indicator = BottomNavIndicator
 
 export { BottomNavRoot, BottomNavItem, BottomNavIndicator, Root, Item, Indicator }
-export type { BottomNavRootProps, BottomNavItemProps, BottomNavIndicatorProps }
+export type {
+  BottomNavRootProps,
+  BottomNavItemProps,
+  BottomNavIndicatorProps,
+  BottomNavIndicatorPose,
+}

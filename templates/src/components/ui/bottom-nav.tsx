@@ -9,7 +9,8 @@
  * - Icons only by default, with labels in aria-label. Touch targets are at least 44px; adds safe-area-inset-bottom.
  *
  * The @comwit/ui BottomNav primitive owns selection, compact mode, expansion, and the marker's springs and gesture.
- * This layer draws the capsule, the marker, and the labels.
+ * It plays the marker's motion as translate and scale keyframes on the compositor, so the marker keeps moving
+ * while a tap's route change holds the main thread. This layer draws the capsule, the marker, and the labels.
  *
  *   <BottomNav value={tab} onValueChange={setTab}>
  *     <BottomNavItem value="home" label="Home" icon={<House />} />

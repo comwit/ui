@@ -6,6 +6,7 @@ import { Presence, useIsPresent } from '../src/presence'
 import {
   animateBox,
   animate,
+  animateTrack,
   blur,
   collapse,
   createMotionGroup,
@@ -16,6 +17,7 @@ import {
   shareLayout,
   scale,
   simulate,
+  simulateSystem,
   spring,
   doubleSpring,
   inertia,
@@ -1551,5 +1553,57 @@ describe('Presence', () => {
     click(container, 'remove')
     unmount()
     expect(document.querySelector('#a')).toBeNull()
+  })
+})
+
+describe('systems', () => {
+  const follow = spring({ stiffness: 300, damping: 32 })
+  it('lets a target follow another value, and lands on the targets as they stand at rest', () => {
+    const track = simulateSystem(
+      [
+        { physics: spring({ stiffness: 360, damping: 32 }), from: 0, to: 200 },
+        { physics: follow, from: 0, to: 0 },
+      ],
+      {
+        substeps: 4,
+        // The second value follows the speed of the first.
+        couple: ([lead], targets) => (targets[1] = Math.min(0.1, Math.abs(lead!.velocity) / 6000)),
+      }
+    )
+    const stretch = track.positions.map((row) => row[1]!)
+    expect(Math.max(...stretch)).toBeGreaterThan(0.05)
+    expect(Math.max(...stretch)).toBeLessThanOrEqual(0.1)
+    expect(track.positions.at(-1)).toEqual([200, 0])
+    expect(track.velocities.at(-1)).toEqual([0, 0])
+    expect(track.duration).toBeCloseTo((track.positions.length - 1) * FRAME_MS)
+  })
+
+  it('gives each value its own physics and carries its velocity in', () => {
+    const track = simulateSystem([
+      { physics: spring({ duration: 0.2 }), from: 0, to: 1 },
+      { physics: spring({ duration: 0.6 }), from: 0, to: 1, velocity: -4 },
+    ])
+    expect(track.positions[6]![0]).toBeGreaterThan(track.positions[6]![1]!)
+    // Thrown backwards, the second one goes below where it started before it comes round.
+    expect(track.positions[1]![1]).toBeLessThan(0)
+  })
+
+  it('plays one track on several elements in step, each with its own frame', () => {
+    const a = item('a')
+    const b = item('b')
+    const track = simulateSystem([{ physics: spring({ duration: 0.3 }), from: 0, to: 100 }])
+    const first = animateTrack(a, track, { frame: ([x]) => ({ translate: `${x}px 0` }) })
+    const second = animateTrack(b, track, {
+      frame: ([x], [speed]) => ({ opacity: x! / 100, scale: `${1 + Math.abs(speed!) / 1e4}` }),
+      pseudoElement: '::after',
+    })
+    const [one, two] = animations.slice(-2)
+    expect(one!.options.duration).toBe(two!.options.duration)
+    expect(one!.keyframes).toHaveLength(two!.keyframes.length)
+    expect(two!.options.pseudoElement).toBe('::after')
+    expect(one!.keyframes.at(-1)!.translate).toBe('100px 0')
+    expect(two!.keyframes.at(-1)).toMatchObject({ opacity: 1, scale: '1' })
+    expect(first.to).toEqual([100])
+    expect(second.duration).toBe(track.duration)
   })
 })

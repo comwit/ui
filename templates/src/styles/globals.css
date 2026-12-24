@@ -765,17 +765,9 @@
       inset 0 -5px 7px -5px var(--glass-edge);
     border: 0;
     background-color: var(--glass-film);
-    background-image:
-      radial-gradient(
-        circle at var(--glass-light-x, 50%) var(--glass-light-y, 0%),
-        color-mix(in srgb, var(--glass-glow) calc(var(--glass-light, 0) * 100%), transparent),
-        transparent 70%
-      ),
-      var(--glass-shine, linear-gradient(transparent, transparent));
-    background-position:
-      0 0,
-      var(--glass-shine-position, 0 0);
-    background-size: auto, var(--glass-shine-size, auto);
+    background-image: var(--glass-shine, linear-gradient(transparent, transparent));
+    background-position: var(--glass-shine-position, 0 0);
+    background-size: var(--glass-shine-size, auto);
     background-repeat: no-repeat;
     box-shadow: var(--glass-rim), var(--glass-shadow);
     -webkit-backdrop-filter: blur(var(--glass-backdrop-blur)) var(--glass-backdrop-color)
@@ -800,14 +792,24 @@
     --glass-backdrop-blur: calc(var(--glass-blur) * 2.5);
   }
 
-  /* Pressed glass swells and leans through variables from useGlassMotion; its content follows at a smaller scale. */
-  .glass-live {
-    scale: var(--glass-grow-x, 1) var(--glass-grow-y, 1);
-    translate: var(--glass-shift-x, 0) var(--glass-shift-y, 0);
-  }
-  .glass-live-content {
-    scale: var(--glass-grow, 1);
-    translate: var(--glass-shift-x, 0) var(--glass-shift-y, 0);
+  /*
+   * Pressed glass swells and leans, and its content follows at a smaller scale: useGlassMotion plays that on the
+   * parts marked data-glass-motion, as scale and translate keyframes that need no styles here. The light
+   * gathered by hover and press is the surface's ::after. The same hook fades it in and out, and says where it
+   * sits through --glass-light-x and --glass-light-y.
+   */
+  [data-glass-motion='surface']::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    background-image: radial-gradient(
+      circle at var(--glass-light-x, 50%) var(--glass-light-y, 0%),
+      var(--glass-glow),
+      transparent 70%
+    );
   }
 
   .glass-frosted {
@@ -996,15 +998,11 @@
   }
 
   /*
-   * Keep the moving marker behind icons. Limit deformation even when an app still
-   * uses an older engine with a stronger spring.
+   * Keep the moving marker behind icons. BottomNav.Indicator plays its slide, stretch and swell as translate and
+   * scale keyframes, so the marker needs no motion styles of its own.
    */
   .nav-indicator {
     z-index: 0;
-    --lift: clamp(0, var(--indicator-lift, 0), 1);
-    translate: var(--indicator-shift, 0) 0;
-    scale: clamp(0.98, calc(var(--indicator-stretch-x, 1) + var(--lift) * 0.04), 1.12)
-      clamp(0.96, calc(var(--indicator-stretch-y, 1) + var(--lift) * 0.06), 1.06);
   }
   /* Pressed, the switch thumb becomes a clear drop wider than its track. */
   .switch-thumb {
@@ -1029,13 +1027,22 @@
   /*
    * A light gray, slightly see-through pool behind the active tab, with no rim or lens of its own: the capsule is
    * the one piece of glass. It casts a faint shadow only while it is lifted, under a finger or on its way to
-   * another tab.
+   * another tab. The shadow is a layer of its own that fades, so showing it costs no repaint.
    */
   .nav-indicator-drop {
-    --drop: clamp(0, var(--indicator-lift, 0), 1);
     background-color: var(--glass-drop);
-    box-shadow: 0 calc(var(--drop) * 2px) calc(var(--drop) * 10px)
-      rgb(16 24 40 / calc(var(--drop) * 0.1));
+  }
+  .nav-indicator-drop::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: 0 2px 10px rgb(16 24 40 / 0.1);
+    opacity: 0;
+    transition: opacity 180ms ease;
+  }
+  .nav-indicator[data-lifted] > .nav-indicator-drop::after {
+    opacity: 1;
   }
 }
 

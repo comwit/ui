@@ -7,9 +7,10 @@ Values are computed by an integrator, a spring unless you name another, and play
 | File            | What it does                                                                                                                                       |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `physics.ts`    | What moves a value: `spring()`, `doubleSpring()`, `inertia()`, and the `Integrator` shape for one of your own.                                     |
-| `simulate.ts`   | Runs an integrator over a vector of values into frames (60 samples per second). Samples position and velocity at any time.                         |
+| `simulate.ts`   | Runs an integrator over a vector of values into frames (60 samples per second). Samples position and velocity at any time. `simulateSystem` does it for values with physics of their own and targets that depend on one another. |
 | `spring.ts`     | Spring settings and constants (semi-implicit Euler).                                                                                               |
-| `animate.ts`    | `animate(element, …)` bakes the frames into keyframes and plays them. `sample()` reads the live values, so the next animation continues from them. |
+| `animate.ts`    | `animate(element, …)` bakes the frames into keyframes and plays them. `sample()` reads the live values, so the next animation continues from them. `animateTrack` plays a track that is already simulated, on as many elements as it should move. |
+| `drive.ts`      | Internal. Values that keep following input (a finger, a selection): every change of target hands over and plays again. Behind `BottomNav.Indicator` and `useGlassMotion`. |
 | `transition.ts` | Enter/exit transitions as `style(t)`, with the `fade`, `fly`, `scale`, `blur` and `collapse` presets.                                              |
 | `layout.ts`     | Measures layout boxes and springs an element from its old box to its new one (FLIP).                                                               |
 | `group.ts`      | `createMotionGroup(host, …)` drives one host's children: appear, leave, return and move, and the container's own size.                             |
@@ -170,6 +171,34 @@ run = animate(element, {
   frame: ([x]) => ({ translate: `${x}px 0` }),
 })
 ```
+
+## Values that move together
+
+`animate` gives every value the same physics and a fixed target. When values have springs of their own, or one's target depends on another, simulate the system and play the track yourself. This is the marker of `BottomNav`: it slides on one spring, and its stretch follows the speed of the slide.
+
+```ts
+import { animateTrack, simulateSystem, spring } from '@comwit/ui/motion'
+
+const track = simulateSystem(
+  [
+    { physics: spring({ stiffness: 360, damping: 32 }), from: 0, to: 240 },
+    { physics: spring({ stiffness: 300, damping: 32 }), from: 0, to: 0 },
+  ],
+  {
+    substeps: 4,
+    couple: ([slide], targets) => {
+      targets[1] = Math.min(0.1, Math.abs(slide.velocity) / 6000)
+    },
+  }
+)
+const run = animateTrack(marker, track, {
+  frame: ([x, stretch]) => ({ translate: `${x}px 0`, scale: `${1 + stretch} ${1 - stretch * 0.6}` }),
+})
+```
+
+`couple` is called before every step with the values as they are, and writes the targets that follow. The last frame is exactly the targets as they stand at rest. One track can be played on several elements, each with its own `frame`, and they stay in step; `pseudoElement` plays it on `::before` or `::after`. `run.sample()` gives the position and velocity of every value, to pass as `from` and `velocity` of the next system when a finger moves the target mid-flight.
+
+`frame` also receives the velocities, per second, as its second argument.
 
 ## Driven by a framework
 

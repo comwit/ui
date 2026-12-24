@@ -1,153 +1,109 @@
 'use client'
 
 /**
- * Liquid response to touch, as CSS variables on the host. No React render and no work while nothing moves.
+ * Liquid response to touch: pressed glass swells, leans after the finger and catches light.
  *
  *   useGlassMotion(host)
  *
- *   --glass-grow-x, --glass-grow-y    scale that swells when pressed and stretches toward the finger
- *   --glass-grow                      even scale for the content
- *   --glass-shift-x, --glass-shift-y  how far the glass leans toward the finger, px
- *   --glass-light                     0 to 1, light gathered by hover and press
- *   --glass-light-x, --glass-light-y  where that light sits, % of the host
+ * The host is the pressable element. Its direct children say what they are:
+ *   data-glass-motion="surface"   the glass: swells when pressed and stretches toward the finger. Its ::after
+ *                                 is the light gathered by hover and press, and is faded in and out.
+ *   data-glass-motion="content"   what sits on the glass: follows at a smaller, even scale.
+ * Where the light sits comes as variables on the host: --glass-light-x and --glass-light-y, in % of the host.
  *
- * The damped spring and the press, hover and stretch constants are ported from panes.ts and element.ts of
+ * Four springs answer the finger (press, lean x, lean y, light). Each change of target simulates them once and
+ * the Web Animations API plays the result (the engine behind Presence, see ../motion): `scale`, `translate` and
+ * `opacity` keyframes, which the compositor keeps playing while the press's own work, opening a dialog or
+ * changing a route, holds the main thread. Nothing runs per frame, and at rest the elements are back on their
+ * own styles.
+ *
+ * The press, hover and stretch constants are ported from panes.ts and element.ts of
  * liquid-glass (https://github.com/MuhammadaliMS/liquid-glass, commit 32cd7f8).
  * MIT License, Copyright (c) 2026 zerowing. The full notice is in core/LICENSE-liquid-glass.
  */
 
 import * as React from 'react'
 
+import { prefersReducedMotion } from '../motion/animate'
+import { createDrive, type DrivePart } from '../motion/drive'
+import { spring } from '../motion/physics'
+
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value))
+const round = (value: number) => Math.round(value * 1e4) / 1e4
 
-/** Integrate a damped spring in small fixed steps so it behaves the same at any frame rate. */
-export function stepGlassSpring(
-  value: number,
-  velocity: number,
-  target: number,
-  seconds: number,
-  stiffness = 420,
-  damping = 18
-): [number, number] {
-  const duration = clamp(Number.isFinite(seconds) ? seconds : 0, 0, 1 / 15)
-  const steps = Math.max(1, Math.ceil(duration / (1 / 240)))
-  const dt = duration / steps
-  let position = value
-  let speed = velocity
-  for (let index = 0; index < steps; index += 1) {
-    speed += ((target - position) * stiffness - speed * damping) * dt
-    position += speed * dt
-  }
-  return [position, speed]
-}
-
-export type GlassSpring = {
-  value: number
-  velocity: number
-  target: number
-  stiffness: number
-  damping: number
-}
-export const glassSpring = (value: number, stiffness: number, damping: number): GlassSpring => ({
-  value,
-  velocity: 0,
-  target: value,
-  stiffness,
-  damping,
-})
-
-/** Step a spring. Returns whether it is still moving, and lands exactly on its target once it is not. */
-export function advanceGlassSpring(spring: GlassSpring, seconds: number, rest = 0.001) {
-  ;[spring.value, spring.velocity] = stepGlassSpring(
-    spring.value,
-    spring.velocity,
-    spring.target,
-    seconds,
-    spring.stiffness,
-    spring.damping
-  )
-  if (Math.abs(spring.target - spring.value) > rest || Math.abs(spring.velocity) > rest * 20)
-    return true
-  spring.value = spring.target
-  spring.velocity = 0
-  return false
-}
-
-export const prefersReducedMotion = () =>
-  typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-
-/** A frame loop that runs only while `frame` returns true. */
-export function createGlassLoop(frame: (seconds: number) => boolean) {
-  let id = 0
-  let last = 0
-  const tick = (now: number) => {
-    const moving = frame(last ? (now - last) / 1000 : 1 / 60)
-    last = now
-    id = moving ? requestAnimationFrame(tick) : 0
-  }
-  return {
-    wake() {
-      if (id) return
-      last = 0
-      id = requestAnimationFrame(tick)
-    },
-    stop() {
-      cancelAnimationFrame(id)
-      id = 0
-    },
-  }
-}
-
-const VARIABLES = [
-  '--glass-grow-x',
-  '--glass-grow-y',
-  '--glass-grow',
-  '--glass-shift-x',
-  '--glass-shift-y',
-  '--glass-light',
-  '--glass-light-x',
-  '--glass-light-y',
-]
+/** What a direct child of the host is. The class names are those of templates copied before 0.13. */
+const role = (element: Element) =>
+  element.getAttribute('data-glass-motion') ??
+  (element.classList.contains('glass-live')
+    ? 'surface'
+    : element.classList.contains('glass-live-content')
+      ? 'content'
+      : null)
 
 /** Make a pressable element respond like liquid glass. Pass null to switch it off. */
 export function useGlassMotion(host: HTMLElement | null, { swell = 4 }: { swell?: number } = {}) {
   React.useEffect(() => {
     if (!host) return
-    const press = glassSpring(0, 520, 14)
-    const leanX = glassSpring(0, 280, 11)
-    const leanY = glassSpring(0, 280, 11)
-    const light = glassSpring(0, 260, 22)
     let pointer: number | null = null
     let width = 1
     let height = 1
+    // Where the springs are heading: press, lean x, lean y, light.
+    const target = [0, 0, 0, 0]
 
-    const write = () => {
-      const set = (name: string, value: number, unit = '') =>
-        host.style.setProperty(name, `${Math.round(value * 1e4) / 1e4}${unit}`)
-      const swollen = press.value * swell * 2
-      const reachX = Math.abs(leanX.value)
-      const reachY = Math.abs(leanY.value)
+    const grow = ([press = 0, leanX = 0, leanY = 0]: readonly number[]) => {
+      const swollen = press * swell * 2
+      const reachX = Math.abs(leanX)
+      const reachY = Math.abs(leanY)
       // Every edge moves out by the same distance, then the glass gives way across the pull.
-      const growX = (1 + (swollen + reachX) / width) * (1 - (reachY * 0.35) / height)
-      const growY = (1 + (swollen + reachY) / height) * (1 - (reachX * 0.35) / width)
-      set('--glass-grow-x', growX)
-      set('--glass-grow-y', growY)
-      set('--glass-grow', 1 + (Math.min(growX, growY) - 1) * 0.8)
-      set('--glass-shift-x', leanX.value / 2, 'px')
-      set('--glass-shift-y', leanY.value / 2, 'px')
-      set('--glass-light', clamp(light.value, 0, 1))
+      const x = (1 + (swollen + reachX) / width) * (1 - (reachY * 0.35) / height)
+      const y = (1 + (swollen + reachY) / height) * (1 - (reachX * 0.35) / width)
+      return { x, y, shift: `${round(leanX / 2)}px ${round(leanY / 2)}px` }
     }
-    const loop = createGlassLoop((seconds) => {
-      const moving = [press, leanX, leanY, light].map((spring) =>
-        advanceGlassSpring(spring, seconds)
-      )
-      write()
-      const active = moving.some(Boolean)
-      // At rest the styles go back to the stylesheet.
-      if (!active && light.target === 0)
-        for (const name of VARIABLES) host.style.removeProperty(name)
-      return active
+    const surface = (values: readonly number[]): Keyframe => {
+      const { x, y, shift } = grow(values)
+      return { scale: `${round(x)} ${round(y)}`, translate: shift }
+    }
+    const content = (values: readonly number[]): Keyframe => {
+      const { x, y, shift } = grow(values)
+      return { scale: `${round(1 + (Math.min(x, y) - 1) * 0.8)}`, translate: shift }
+    }
+    const light = ([, , , amount = 0]: readonly number[]): Keyframe => ({
+      opacity: round(clamp(amount, 0, 1)),
     })
+
+    const drive = createDrive({
+      values: [
+        { physics: spring({ stiffness: 520, damping: 14 }), rest: { delta: 0.004, speed: 0.08 } },
+        { physics: spring({ stiffness: 280, damping: 11 }), rest: { delta: 0.02, speed: 0.4 } },
+        { physics: spring({ stiffness: 280, damping: 11 }), rest: { delta: 0.02, speed: 0.4 } },
+        { physics: spring({ stiffness: 260, damping: 22 }), rest: { delta: 0.004, speed: 0.08 } },
+      ],
+      substeps: 4,
+      parts: () =>
+        Array.from(host.children).flatMap((element): DrivePart[] => {
+          const kind = role(element)
+          if (kind === 'surface')
+            return [
+              { element, frame: surface },
+              { element, frame: light, pseudoElement: '::after' },
+            ]
+          return kind === 'content' ? [{ element, frame: content }] : []
+        }),
+      onRest: ([, , , amount = 0]) => {
+        // At rest the styles go back to the stylesheet.
+        if (amount !== 0) return
+        host.style.removeProperty('--glass-light-x')
+        host.style.removeProperty('--glass-light-y')
+      },
+    })
+    let heading = ''
+    const go = () => {
+      // A hovering mouse reports far more often than its targets change.
+      const next = target.join()
+      if (next === heading) return
+      heading = next
+      drive.to(target)
+    }
 
     const aim = (event: PointerEvent) => {
       const box = host.getBoundingClientRect()
@@ -162,29 +118,26 @@ export function useGlassMotion(host: HTMLElement | null, { swell = 4 }: { swell?
       const pull = (amount: number) =>
         Math.sign(amount) * 12 * (1 - 1 / (1 + Math.abs(amount) * 0.5))
       const held = pointer !== null
-      leanX.target = held ? pull(x * 2 - 1) : (clamp(x, 0, 1) * 2 - 1) * 1.2
-      leanY.target = held ? pull(y * 2 - 1) : (clamp(y, 0, 1) * 2 - 1) * 1.2
+      target[1] = held ? pull(x * 2 - 1) : (clamp(x, 0, 1) * 2 - 1) * 1.2
+      target[2] = held ? pull(y * 2 - 1) : (clamp(y, 0, 1) * 2 - 1) * 1.2
     }
     const settle = () => {
-      press.target = 0
-      leanX.target = 0
-      leanY.target = 0
-      light.target = 0
-      loop.wake()
+      target.fill(0)
+      go()
     }
     const enter = (event: PointerEvent) => {
       if (event.pointerType !== 'mouse' || pointer !== null) return
-      light.target = 0.35
+      target[3] = 0.35
       aim(event)
-      loop.wake()
+      go()
     }
     const down = (event: PointerEvent) => {
       if (event.button !== 0 || host.matches(':disabled')) return
       pointer = event.pointerId
-      light.target = 1
-      press.target = prefersReducedMotion() ? 0 : 1
+      target[3] = 1
+      target[0] = prefersReducedMotion() ? 0 : 1
       aim(event)
-      loop.wake()
+      go()
       window.addEventListener('pointermove', move, { passive: true })
       window.addEventListener('pointerup', up)
       window.addEventListener('pointercancel', up)
@@ -192,7 +145,7 @@ export function useGlassMotion(host: HTMLElement | null, { swell = 4 }: { swell?
     const move = (event: PointerEvent) => {
       if (pointer !== null && event.pointerId !== pointer) return
       aim(event)
-      loop.wake()
+      go()
     }
     const detach = () => {
       window.removeEventListener('pointermove', move)
@@ -222,8 +175,9 @@ export function useGlassMotion(host: HTMLElement | null, { swell = 4 }: { swell?
       host.removeEventListener('pointerleave', leave)
       host.removeEventListener('pointerdown', down)
       detach()
-      loop.stop()
-      for (const name of VARIABLES) host.style.removeProperty(name)
+      drive.stop()
+      host.style.removeProperty('--glass-light-x')
+      host.style.removeProperty('--glass-light-y')
     }
   }, [host, swell])
 }
