@@ -173,6 +173,33 @@ The `@comwit/ui` Chat primitive owns virtualization, scroll rules, unread counts
 
 `ChatComposer` sends with Enter and inserts a newline with Shift+Enter, ignoring Enter during IME composition. With no children it renders an input and send button; compose your own layout with `ChatComposerInput`, `ChatComposerActions`, and `ChatComposerSubmit`. Visuals use tokens: own bubbles `bg-primary`, others `bg-muted`, and composer `rounded-sheet` + `shadow-message`.
 
+Return `false` from `onSend` to reject a message, for example when validation fails. The text goes back into the input and no send transition plays.
+
+To load earlier messages, prepend them to `items` when `onStartReached` is called. The list works out how many rows were added from their keys and keeps the message being read in place; `itemKey` (default `item.id`) must therefore never change for a row. It is called once for each first row, also when the messages do not fill the list, so ignore calls you cannot serve and offer a retry when a request fails. Keep the `header` height constant while it shows a loading state.
+
+```tsx
+<ChatMessages
+  items={rows}
+  isOwn={(row) => row.mine}
+  isMessage={(row) => row.kind === 'message'}
+  onStartReached={() => hasMore && !loading && loadEarlier()}
+>
+```
+
+`isMessage` separates messages from day dividers and system notices in `items`. Only messages count as unread or hold the reading position.
+
+`useChatListState()` returns `{ atBottom, unread, scrollToBottom }` anywhere inside `Chat`, for example to mark messages as read:
+
+```tsx
+function MarkAsRead({ onRead }: { onRead: () => void }) {
+  const { atBottom } = useChatListState()
+  React.useEffect(() => {
+    if (atBottom) onRead()
+  }, [atBottom, onRead])
+  return null
+}
+```
+
 ## Markdown editors
 
 Three editors read and write a markdown string, and a viewer renders it. Each is its own item, so you install only the engine you use:

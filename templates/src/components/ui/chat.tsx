@@ -26,6 +26,10 @@
  *     <ChatComposer onSend={send} />
  *   </Chat>
  *
+ * History: pass onStartReached to ChatMessages and prepend earlier messages to items; the reading position stays.
+ * With day dividers or notices in items, isMessage tells messages apart. useChatListState reads atBottom and unread
+ * anywhere inside Chat. Return false from onSend to put a rejected text back.
+ *
  * Colors, radii, and shadows are tokens: own bubbles use bg-primary, others bg-muted, and the composer
  * surface uses rounded-sheet + shadow-message. Set sendMotion={false} on Chat to skip send transitions.
  */
@@ -42,6 +46,9 @@ import { cn } from '../../lib/utils'
 import { uiText } from '../../lib/ui-text'
 
 export type ChatMode = NonNullable<React.ComponentProps<typeof ChatPrimitive.Root>['mode']>
+
+/** { atBottom, unread, scrollToBottom } for any component inside Chat, such as one that marks messages as read. */
+const useChatListState = ChatPrimitive.useChatListState
 
 /* ── Root · Header ────────────────────────────────────────────── */
 
@@ -447,5 +454,6 @@ export {
   ChatComposerInput,
   ChatComposerActions,
   ChatComposerSubmit,
+  useChatListState,
 }
 export type { ChatMessagesProps, ChatMessageProps, ChatComposerProps }

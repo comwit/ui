@@ -57,7 +57,7 @@ export * as Autocomplete from './autocomplete'
 // ── App shell, gestures, and chat (custom headless behavior here; visuals in templates) ──
 //   AppBar.Root(behavior → data-state) · BottomNav.Root/Item(selection, compact mode, expansion).
 //   PullToRefresh.Root/Scroller/Indicator(pull gesture).
-//   Chat.Root/Title/Description/List/ScrollToBottom/Message/MessageContent/Bubble/Composer/… (virtualized list, scroll rules, and composer).
+//   Chat.Root/Title/Description/List/ScrollToBottom/Message/MessageContent/Bubble/Composer/… (virtualized list, scroll rules, and composer) + useChatListState.
 //   AppShell.Root/Scroller/Indicator (one main scroller, scroll intent, and pull-to-refresh together).
 export * as AppShell from './app-shell'
 export * as AppBar from './app-bar'
