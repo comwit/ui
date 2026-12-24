@@ -125,6 +125,14 @@ The templates require `@ssgoi/react` `^8.0.0`. The shell already used the 8.0 in
 - The editor engines are optional peer dependencies of `@comwit/ui` now, installed by the item that needs them: the `@tiptap/*` packages for `toolbar-editor` and `markdown-editor`; `@milkdown/crepe`, `@milkdown/kit`, `@codemirror/language` and `@lezer/highlight` for `block-editor`; `react-markdown` and `remark-gfm` for `markdown-viewer`.
 - The Tiptap packages move to `^3.35.1`.
 
+### Upgrading to 0.17.0
+
+`@comwit/ui` 0.13.0 plays the tab bar's marker and the press response of glass through the Web Animations API, as compositor keyframes, where a script used to write CSS variables on every frame. The motion no longer stutters while a tap's own work, a route change or an opening dialog, holds the main thread. An installed copy changes in three files:
+
+- **`bottom-nav.tsx` and the theme.** `.nav-indicator` no longer reads `--indicator-shift`, `--indicator-stretch-x`, `--indicator-stretch-y` or `--indicator-lift`: the primitive animates `translate` and `scale` on the marker itself. The lifted shadow is `.nav-indicator-drop::after`, shown by `data-lifted`. To draw the marker differently, pass `pose` to `BottomNav.Indicator`.
+- **`glass.tsx` and the theme.** The glass layer carries `data-glass-motion="surface"` and a `GlassButton`'s content `data-glass-motion="content"`, in place of the `glass-live` and `glass-live-content` classes and the `--glass-grow-*`, `--glass-shift-*` and `--glass-light` variables. The press light is the surface's `::after`.
+- A copy from before 0.17.0 keeps working on the new engine: the marker moves with the default pose and glass still swells, found by its old class names. Only the press light and the marker's lifted shadow are missing until the files above are updated.
+
 ## Bottom sheets
 
 `bottom-sheet` rises from the bottom. Drag or tap its top handle to close. Dragging the body also moves the sheet when the body scroller is at the top. The `@comwit/ui` `BottomSheet` primitive owns dragging, distance/velocity thresholds, and nested-scroll handoff. The template maps `--sheet-drag` to translation and `--sheet-drag-progress` to scrim opacity. `popup.sheet()` opens the same sheet.
@@ -175,7 +183,7 @@ The `@comwit/ui` Chat primitive owns virtualization, scroll rules, unread counts
 
 Return `false` from `onSend` to reject a message, for example when validation fails. The text goes back into the input and no send transition plays.
 
-To load earlier messages, prepend them to `items` when `onStartReached` is called. The list works out how many rows were added from their keys and keeps the message being read in place; `itemKey` (default `item.id`) must therefore never change for a row. It is called once for each first row, also when the messages do not fill the list, so ignore calls you cannot serve and offer a retry when a request fails. Keep the `header` height constant while it shows a loading state.
+To load earlier messages, prepend them to `items` when `onStartReached` is called. The list works out how many rows were added from their keys and keeps the message being read in place; `itemKey` (default `item.id`) must therefore never change for a row. It is called once for each first row, also when the messages do not fill the list, so ignore calls you cannot serve and offer a retry when a request fails. Keep the `header` height constant while it shows a loading state. A call is not repeated for the same first row, and a list whose `items` are swapped for another conversation keeps its place in that count, so give `ChatMessages` a `key` per conversation: without one, the new conversation may never ask for its earlier messages.
 
 ```tsx
 <ChatMessages

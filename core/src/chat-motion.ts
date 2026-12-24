@@ -175,10 +175,14 @@ export function playSend(
 
     const footer = list.querySelector<HTMLElement>('[data-chat-footer]')
     if (footer) play(footer, (t) => ({ opacity: ease((t - 0.68) / 0.32) }))
+    // Two animations on one element: an animation with a layout property in it runs on the main thread as a
+    // whole, and the send is exactly when that thread is busy. Kept apart, the travel stays on the compositor.
+    play(surface, (t) => ({
+      width: `${(box.width + (from.width - box.width) * (1 - sendFrame(mode, t).narrow)) / scaleX}px`,
+    }))
     const flight = play(surface, (t) => {
       const { rise, narrow, scale } = sendFrame(mode, t)
       return {
-        width: `${(box.width + (from.width - box.width) * (1 - narrow)) / scaleX}px`,
         transform: `translate(${dx * (1 - narrow)}px, ${dy * (1 - rise)}px) scale(${scale})`,
         opacity: 0.7 + 0.3 * narrow,
       }

@@ -96,12 +96,13 @@ function Glass({
       aria-hidden="true"
       data-slot="glass"
       data-glass={variant}
+      // useGlassMotion swells this layer and fades the light on it.
+      data-glass-motion={interactive ? 'surface' : undefined}
       className={cn(
         'glass pointer-events-none absolute inset-0 z-0 rounded-[inherit]',
         VARIANT_CLASS[variant],
         (variant === 'morphing' || variant === 'frosted') && shape === 'panel' && 'glass-panel',
         lens && 'glass-lens',
-        interactive && 'glass-live',
         pressed && 'glass-pressed',
         !shadow && 'glass-shadowless',
         dense && 'glass-dense',
@@ -231,8 +232,9 @@ function GlassButton({
        * z-index alone. Put the foreground on its own compositing layer using transform-gpu.
        */}
       <span
+        data-glass-motion="content"
         className={cn(
-          'glass-live-content relative z-raised inline-flex size-full transform-gpu items-center justify-center gap-1 text-foreground',
+          'relative z-raised inline-flex size-full transform-gpu items-center justify-center gap-1 text-foreground',
           contentClassName
         )}
       >
