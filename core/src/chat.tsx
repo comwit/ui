@@ -1,13 +1,14 @@
 'use client'
 
 /**
- * Headless chat owns behavior while templates style className/data attributes. List uses react-virtuoso with unread counts and initial scrolling to the latest message. Messenger mode follows own messages and follows incoming messages only while at the bottom; assistant mode pins the user's message at the top with --chat-tail-space below it. ScrollToBottom appears away from the bottom and exposes data-unread. Message/MessageContent/Bubble expose alignment and tone (end: primary, start: muted, assistant: plain). Composer supports controlled/uncontrolled input, send, Enter/Shift+Enter, IME guards, auto-height, and pending/Stop behavior. Compose Root, Title, List with a message renderer, ScrollToBottom, and Composer with Input/Stop/Submit. Root exposes data-mode; scroll controls expose unread/state; messages expose align/tone; Composer exposes pending/disabled and Submit exposes disabled.
+ * Headless chat owns behavior while templates style className/data attributes. List uses react-virtuoso with unread counts and initial scrolling to the latest message. Messenger mode follows own messages and follows incoming messages only while at the bottom; assistant mode pins the user's message at the top with --chat-tail-space below it. New messages are detected by the key of the last item, so prepending earlier messages (onStartReached) keeps the reading position and never counts as unread. ScrollToBottom appears away from the bottom and exposes data-unread; useChatListState reads the same state anywhere inside Root. Message/MessageContent/Bubble expose alignment and tone (end: primary, start: muted, assistant: plain). Composer supports controlled/uncontrolled input, send, Enter/Shift+Enter, IME guards, auto-height, and pending/Stop behavior. Compose Root, Title, List with a message renderer, ScrollToBottom, and Composer with Input/Stop/Submit. Root exposes data-mode; scroll controls expose unread/state; messages expose align/tone; Composer exposes pending/disabled and Submit exposes disabled.
  */
 
 import * as React from 'react'
 import { Virtuoso, type ItemProps, type VirtuosoHandle } from 'react-virtuoso'
 
 import { captureSend, playSend, type SendOrigin } from './chat-motion'
+import { countAppended, countPrepended } from './chat-rows'
 import { prefersReducedMotion } from './motion/animate'
 import { composeEventHandlers } from './internal/compose-event-handlers'
 import { useComposedRefs } from './internal/compose-refs'
@@ -36,6 +37,8 @@ const CHAT_NAME = 'Chat'
 type ListState = { settled: boolean; atBottom: boolean; unread: number }
 type ChatListHandle = {
   capture: (input: HTMLElement, text: string) => void
+  /** Forget the captured send, so nothing animates after a rejected one. */
+  release: () => void
   scrollToBottom: (behavior: ScrollBehaviorOption) => void
 }
 
@@ -55,7 +58,7 @@ type ChatStateContextValue = ListState & {
 }
 
 // Separate contexts: List reads stable Root context and writes scroll state;
-// only ScrollToBottom subscribes to bottom/unread changes, avoiding list rerenders.
+// only ScrollToBottom and useChatListState subscribe to bottom/unread changes, avoiding list rerenders.
 const [ChatRootProvider, useChatRootContext] = createContext<ChatRootContextValue>(CHAT_NAME)
 const [ChatStateProvider, useChatStateContext] = createContext<ChatStateContextValue>(CHAT_NAME)
 
@@ -117,6 +120,18 @@ const ChatRoot = React.forwardRef<HTMLDivElement, ChatRootProps>((props, forward
 })
 ChatRoot.displayName = CHAT_NAME
 
+type ChatScrollState = { unread: number; atBottom: boolean }
+type ChatListState = ChatScrollState & {
+  /** Jump to the latest message. Smooth by default. */
+  scrollToBottom: (behavior?: ScrollBehaviorOption) => void
+}
+
+/** List state for any component inside Root, such as one that marks messages as read at the bottom. */
+function useChatListState(): ChatListState {
+  const { atBottom, unread, scrollToBottom } = useChatStateContext('useChatListState')
+  return { atBottom, unread, scrollToBottom }
+}
+
 /*
  * ChatTitle and ChatDescription supply Root's accessible name and description.
  */
@@ -161,6 +176,11 @@ const LIST_NAME = 'ChatList'
 
 type Pending = { target: 'pin'; behavior: ScrollBehaviorOption } | null
 type TailKey = number | 'footer'
+type Rows<T> = { items: readonly T[]; keys: React.Key[]; first: number }
+
+// Virtuoso numbers rows from firstItemIndex. Prepending lowers it instead of renumbering the rows already
+// there, which keeps the scroll position, measured heights and the pinned row. It must stay above zero.
+const FIRST_ROW = 1_000_000
 
 type ListContext = {
   header: React.ReactNode
@@ -174,15 +194,25 @@ interface ChatListProps<T> extends Omit<React.HTMLAttributes<HTMLDivElement>, 'c
   items: readonly T[]
   /** Render one message. */
   children: (item: T, index: number) => React.ReactNode
-  /** List key; defaults to item.id, then index. */
+  /** List key; defaults to item.id, then index. Loading earlier messages requires keys that never change. */
   itemKey?: (item: T, index: number) => React.Key
   /** Identify own messages for scroll rules; defaults to item.role === 'user'. */
   isOwn?: (item: T) => boolean
+  /**
+   * Tell messages from other rows such as day dividers and system notices; defaults to every row.
+   * Only messages count as unread or hold the reading position when earlier ones are prepended.
+   */
+  isMessage?: (item: T) => boolean
+  /**
+   * The first row is reached: prepend earlier messages to items and the reading position stays. Called once
+   * for each first row, also when the messages do not fill the list, so offer a retry if loading fails.
+   */
+  onStartReached?: () => void
   /** Override Root's mode. */
   mode?: ChatMode
   /** Content displayed instead of the list when there are no messages. */
   empty?: React.ReactNode
-  /** Content before the first message, scrolling with the list. */
+  /** Content before the first message, scrolling with the list. Keep its height constant while loading. */
   header?: React.ReactNode
   /** Content after the last message, such as typing status; outside virtualization and always rendered. */
   footer?: React.ReactNode
@@ -198,6 +228,9 @@ interface ChatListProps<T> extends Omit<React.HTMLAttributes<HTMLDivElement>, 'c
 
 function defaultIsOwn(item: unknown) {
   return typeof item === 'object' && item !== null && (item as { role?: unknown }).role === 'user'
+}
+function everyRow() {
+  return true
 }
 function defaultKey(item: unknown, index: number): React.Key {
   if (typeof item === 'object' && item !== null && 'id' in item) {
@@ -227,7 +260,7 @@ function ListItem({
   context,
   ...props
 }: ItemProps<unknown> & { context?: ListContext }) {
-  const index = props['data-index']
+  const index = props['data-item-index']
   const ref =
     context && context.pinned !== null && index >= context.pinned
       ? context.tailRef(index)
@@ -241,6 +274,8 @@ function ChatList<T>({
   children,
   itemKey,
   isOwn = defaultIsOwn,
+  isMessage = everyRow,
+  onStartReached,
   mode: modeProp,
   empty,
   header = null,
@@ -262,10 +297,31 @@ function ChatList<T>({
   const cancelFlight = React.useRef<(() => void) | undefined>(undefined)
   const atBottomRef = React.useRef(true)
   const pending = React.useRef<Pending>(null)
-  const itemsRef = React.useRef(items)
-  itemsRef.current = items
+  const keyOf = React.useCallback(
+    (item: T, index: number) => (itemKey ? itemKey(item, index) : defaultKey(item, index)),
+    [itemKey]
+  )
+  // Adjust during render so Virtuoso receives the longer data and its new first index in the same commit.
+  const [storedRows, setRows] = React.useState<Rows<T>>(() => ({
+    items,
+    keys: items.map(keyOf),
+    first: FIRST_ROW,
+  }))
+  let rows = storedRows
+  if (rows.items !== items || rows.keys.length !== items.length) {
+    const { items: before, keys: beforeKeys, first } = rows
+    const keys = items.map(keyOf)
+    const prepended = countPrepended(beforeKeys, keys, (index) => isMessage(before[index]))
+    rows = { items, keys, first: first - prepended }
+    setRows(rows)
+  }
+  const { keys, first } = rows
+  const rowsRef = React.useRef(rows)
+  rowsRef.current = rows
   const isOwnRef = React.useRef(isOwn)
   isOwnRef.current = isOwn
+  const isMessageRef = React.useRef(isMessage)
+  isMessageRef.current = isMessage
   const pinOffsetRef = React.useRef(pinOffset)
   pinOffsetRef.current = pinOffset
   const modeRef = React.useRef(mode)
@@ -418,26 +474,33 @@ function ChatList<T>({
     applyTailSpace()
   }, [pinned, pinOffset, applyTailSpace])
   // Release the pin when a replacement conversation is shorter. Prefer remounting with key when switching conversations.
-  const count = items.length
-  if (pinned !== null && pinned >= count) setPinned(null)
+  if (pinned !== null && pinned >= first + items.length) setPinned(null)
 
   // Choose scroll intent when new messages arrive.
   // Do not use Virtuoso followOutput: it only runs when its own atBottom is true and skips an in-progress scroll.
-  // The layout effect always observes count changes, but Virtuoso renders new item DOM on its next pass;
+  // The layout effect always observes appended rows, but Virtuoso renders new item DOM on its next pass;
   // adjust immediately, again after height stabilizes in scrollToEnd, and after totalListHeightChanged measurement.
-  const prevCount = React.useRef(items.length)
+  // Prepended history and in-place updates keep the last key and must leave the scroll position alone.
+  const prevKeys = React.useRef(keys)
   useLayoutEffect(() => {
-    const added = count - prevCount.current
-    const wasEmpty = prevCount.current === 0
-    prevCount.current = count
-    if (added <= 0) return
+    const added = countAppended(prevKeys.current, keys)
+    const wasEmpty = prevKeys.current.length === 0
+    prevKeys.current = keys
+    if (added === 0) return
     cancelFlight.current?.()
-    const list = itemsRef.current
+    const { items: list, first } = rowsRef.current
+    const fresh = list.slice(-added)
+    const last = first + list.length - 1
     window.clearTimeout(expireOrigin.current)
     const source = origin.current
     origin.current = undefined
-    const own = isOwnRef.current(list[count - 1])
-    const local = source && performance.now() - source.time < 500 && own && added === 1
+    const own = isOwnRef.current(list[list.length - 1])
+    // One send may add more rows than its message, such as a day divider, but only one own message.
+    const local =
+      source &&
+      performance.now() - source.time < 500 &&
+      own &&
+      fresh.filter((item) => isOwnRef.current(item)).length === 1
     if (wasEmpty && !local) {
       // Initial history load: jump immediately to the latest message.
       scrollToEnd('auto')
@@ -450,17 +513,9 @@ function ChatList<T>({
         local && container && viewport && getComputedStyle(container).position !== 'static'
       const behavior = fly || prefersReducedMotion() ? 'auto' : 'smooth'
       if (fly)
-        cancelFlight.current = playSend(
-          container,
-          viewport,
-          source,
-          count - 1,
-          mode,
-          pinOffset,
-          () => {
-            cancelFlight.current = undefined
-          }
-        )
+        cancelFlight.current = playSend(container, viewport, source, last, mode, pinOffset, () => {
+          cancelFlight.current = undefined
+        })
       setListState((state) => (state.unread === 0 ? state : { ...state, unread: 0 }))
       if (mode === 'assistant') {
         // Pin after applyTailSpace creates room, then smooth-scroll upward and suspend bottom following during movement.
@@ -472,7 +527,7 @@ function ChatList<T>({
         pending.current = { target: 'pin', behavior }
         for (const key of [...tailHeights.current.keys()])
           if (key !== 'footer') tailHeights.current.delete(key)
-        setPinned(count - 1)
+        setPinned(last)
         return
       }
       scrollToEnd(behavior)
@@ -482,21 +537,23 @@ function ChatList<T>({
       scrollToEnd('smooth')
       return
     }
-    setListState((state) => ({ ...state, unread: state.unread + added }))
-  }, [count, mode, scrollToEnd, setListState, root.container, pinOffset])
+    const unread = fresh.filter(
+      (item) => isMessageRef.current(item) && !isOwnRef.current(item)
+    ).length
+    if (unread > 0) setListState((state) => ({ ...state, unread: state.unread + unread }))
+  }, [keys, mode, scrollToEnd, setListState, root.container, pinOffset])
 
   const onTotalListHeightChanged = React.useCallback(() => {
     const element = scroller.current
     if (!element) return
     // A new own message in assistant mode must be pinned. This child effect may run before our layout effect schedules it,
     // so skip bottom following whenever an own message is not yet pinned, regardless of the pending flag.
-    const list = itemsRef.current
-    const last = list.length - 1
+    const { items: list, first } = rowsRef.current
     const ownLanding =
       modeRef.current === 'assistant' &&
-      last >= 0 &&
-      isOwnRef.current(list[last]) &&
-      (pinnedRef.current !== last || pinning.current)
+      list.length > 0 &&
+      isOwnRef.current(list[list.length - 1]) &&
+      (pinnedRef.current !== first + list.length - 1 || pinning.current)
     if (pending.current?.target === 'pin') {
       // The final height including tail space determines the target; without it, the scroll limit prevents alignment.
       if (element.style.getPropertyValue(TAIL_SPACE_VAR)) {
@@ -544,6 +601,10 @@ function ChatList<T>({
             origin.current = undefined
           }, 500)
       },
+      release() {
+        window.clearTimeout(expireOrigin.current)
+        origin.current = undefined
+      },
     }
     return () => {
       cancelFlight.current?.()
@@ -559,12 +620,12 @@ function ChatList<T>({
   )
 
   const computeItemKey = React.useCallback(
-    (index: number, item: T) => (itemKey ? itemKey(item, index) : defaultKey(item, index)),
-    [itemKey]
+    (index: number, item: T) => keyOf(item, index - first),
+    [keyOf, first]
   )
   const itemContent = React.useCallback(
-    (index: number, item: T) => children(item, index),
-    [children]
+    (index: number, item: T) => children(item, index - first),
+    [children, first]
   )
 
   if (items.length === 0 && empty !== undefined) return <>{empty}</>
@@ -574,6 +635,10 @@ function ChatList<T>({
       ref={virtuoso}
       scrollerRef={composedScrollerRef as (ref: HTMLElement | Window | null) => void}
       data={items}
+      firstItemIndex={first}
+      startReached={onStartReached && (() => onStartReached())}
+      // Measure prepended rows before paint. A frame later, their estimated heights shift the text being read.
+      skipAnimationFrameInResizeObserver={onStartReached !== undefined}
       context={listContext}
       computeItemKey={computeItemKey}
       itemContent={itemContent}
@@ -598,7 +663,6 @@ ChatList.displayName = LIST_NAME
 
 const SCROLL_TO_BOTTOM_NAME = 'ChatScrollToBottom'
 
-type ChatScrollState = { unread: number; atBottom: boolean }
 interface ChatScrollToBottomProps extends Omit<PrimitiveButtonProps, 'children'> {
   /** Render even at the bottom for consumer-controlled visibility. */
   forceMount?: true
@@ -726,8 +790,8 @@ interface ChatComposerProps extends Omit<PrimitiveFormProps, 'onSubmit' | 'defau
   value?: string
   defaultValue?: string
   onValueChange?: (value: string) => void
-  /** Receive trimmed text on send; clear input immediately after calling. */
-  onSend?: (text: string) => void | Promise<void>
+  /** Receive trimmed text on send; the input clears at once. Return false to reject it and put the text back. */
+  onSend?: (text: string) => boolean | void | Promise<void>
   /** Response generation is pending. With onStop, Stop replaces Submit. Enter still sends; consumers own queuing. */
   pending?: boolean
   onStop?: () => void
@@ -768,11 +832,15 @@ const ChatComposer = React.forwardRef<HTMLFormElement, ChatComposerProps>((props
   )
   const canSend = !disabled && value.trim().length > 0
   const send = React.useCallback(() => {
-    const text = valueRef.current.trim()
+    const draft = valueRef.current
+    const text = draft.trim()
     if (!text) return
     if (inputRef.current) root?.listHandle.current?.capture(inputRef.current, text)
     setValue('')
-    void onSendRef.current?.(text)
+    if (onSendRef.current?.(text) === false) {
+      root?.listHandle.current?.release()
+      setValue(draft)
+    }
     inputRef.current?.focus()
   }, [setValue, root])
 
@@ -949,6 +1017,8 @@ export {
   ComposerInput,
   ComposerSubmit,
   ComposerStop,
+  //
+  useChatListState,
 }
 export type {
   ChatMode,
@@ -958,6 +1028,7 @@ export type {
   ChatListProps,
   ChatScrollToBottomProps,
   ChatScrollState,
+  ChatListState,
   ChatMessageProps,
   ChatBubbleProps,
   ChatComposerProps,

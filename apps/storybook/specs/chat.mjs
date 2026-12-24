@@ -23,6 +23,7 @@ export const specs = [
           'ChatComposerInput',
           'ChatComposerActions',
           'ChatComposerSubmit',
+          'useChatListState',
         ],
       },
       { from: '@comwit/ui-templates/avatar', names: ['Avatar', 'AvatarFallback'] },
@@ -54,6 +55,25 @@ export const specs = [
   'Sunrise peak first, then the harbor?',
   'Sounds good to me.',
 ]`,
+      `const HISTORY_PAGE = 20
+const HISTORY_DAYS = ['Monday', 'Tuesday', 'Wednesday']
+// Three days of 30 messages. A divider is a row of its own and keeps one id per day.
+const historyRows = (from: number): Note[] =>
+  Array.from({ length: 90 - from }, (_, i) => from + i).flatMap((n) => {
+    const day = Math.floor(n / 30)
+    const note: Note = {
+      id: n,
+      from: n % 3 === 0 ? 'me' : 'ava',
+      text: 'Message ' + (n + 1) + (n % 4 === 0 ? '. ' + REPLIES[n % REPLIES.length] : ''),
+    }
+    return n === from || n % 30 === 0
+      ? [{ id: -1 - day, from: 'system', text: HISTORY_DAYS[day] }, note]
+      : [note]
+  })
+function ReadStatus() {
+  const { atBottom, unread } = useChatListState()
+  return <ChatDescription>{atBottom ? 'All read' : unread + ' unread'}</ChatDescription>
+}`,
       `const now = () => new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })`,
     ],
     stories: [
@@ -197,6 +217,76 @@ return (
       </Chat>
     </div>
     <Button variant="outline" size="sm" onClick={receive} disabled={typing}>
+      Receive a message
+    </Button>
+  </div>
+)`,
+      },
+      {
+        name: 'History',
+        description:
+          'Scroll up: onStartReached loads the previous page and the message you were reading stays where it is. isMessage keeps the day dividers out of the unread count, useChatListState feeds the status in the header, and onSend returns false to put a message over 200 characters back.',
+        renderFn: `const [from, setFrom] = React.useState(70)
+const [added, setAdded] = React.useState<Note[]>([])
+const [loading, setLoading] = React.useState(false)
+const items = React.useMemo(() => [...historyRows(from), ...added], [from, added])
+const loadEarlier = () => {
+  if (loading || from === 0) return
+  setLoading(true)
+  window.setTimeout(() => {
+    setFrom((n) => Math.max(0, n - HISTORY_PAGE))
+    setLoading(false)
+  }, 600)
+}
+const add = (author: 'me' | 'ava', text: string) =>
+  setAdded((notes) => [
+    ...notes,
+    ...(notes.length ? [] : [{ id: -10, from: 'system' as const, text: 'Today' }]),
+    { id: Date.now(), from: author, text },
+  ])
+const send = (text: string) => {
+  if (text.length > 200) return false
+  add('me', text)
+  return true
+}
+return (
+  <div className="flex w-full max-w-md flex-col items-center gap-3">
+    <div className="h-[520px] w-full overflow-hidden rounded-card border border-border bg-background shadow-card">
+      <Chat>
+        <ChatHeader>
+          <div className="min-w-0 flex-1">
+            <ChatTitle>Ava Chen</ChatTitle>
+            <ReadStatus />
+          </div>
+        </ChatHeader>
+        <ChatMessages
+          items={items}
+          isOwn={(m) => m.from === 'me'}
+          isMessage={(m) => m.from !== 'system'}
+          onStartReached={loadEarlier}
+          header={
+            <div
+              role="status"
+              className="flex h-10 items-center justify-center text-caption text-muted-foreground"
+            >
+              {loading ? 'Loading earlier messages' : from === 0 ? 'Start of the conversation' : null}
+            </div>
+          }
+        >
+          {(m) =>
+            m.from === 'system' ? (
+              <ChatDivider>{m.text}</ChatDivider>
+            ) : (
+              <ChatMessage align={m.from === 'me' ? 'end' : 'start'}>
+                <ChatBubble>{m.text}</ChatBubble>
+              </ChatMessage>
+            )
+          }
+        </ChatMessages>
+        <ChatComposer placeholder="Message Ava" onSend={send} />
+      </Chat>
+    </div>
+    <Button variant="outline" size="sm" onClick={() => add('ava', 'A new message')}>
       Receive a message
     </Button>
   </div>
