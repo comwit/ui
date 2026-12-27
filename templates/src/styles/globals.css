@@ -88,7 +88,7 @@
   /* Glass: liquid glass for app bars, tab bars, menus, sheets, and toasts, consumed by .glass. */
   --glass-tint: #ffffff; /* Color mixed into glass; the component tint prop overrides it inline. */
   --glass-opacity: 0.44; /* Tint opacity: lower values reveal more of the backdrop. */
-  --glass-blur: 1.5px; /* Backdrop blur of small controls: tab bar, back button, floating buttons. */
+  --glass-blur: 1.5px; /* Backdrop blur of small controls: tab bar, floating buttons. */
   --glass-veil: #ffffff; /* Film of the blur, frosted, and fade variants. */
   --glass-edge: rgba(255, 255, 255, 0.5); /* Hairline around the rim. */
   --glass-outline: rgba(16, 24, 40, 0.1); /* Dark hairline that outlines glass on white. */
@@ -741,7 +741,7 @@
    * Liquid glass (.glass), rendered by Glass / GlassSurface / GlassButton.
    * From the page up: blurred and bent backdrop, tint, the light traced on the slab (--glass-shine), press light.
    * .glass-morphing: a solid slab, the default. .glass-frosted: the same slab with a denser film.
-   * .glass-blur: strong blur without a rim. .glass-fade: downward-fading blur behind scrolling headers.
+   * .glass-blur: strong blur, flat, for the app-bar back button. .glass-fade: downward-fading blur behind scrolling headers.
    * .glass-panel: surfaces that hold text. .glass-dense: panels above a scrim.
    * Override tint, opacity, and blur inline with --glass-tint, --glass-opacity, and --glass-backdrop-blur.
    */
@@ -824,6 +824,8 @@
     --glass-opacity: 0.4;
     --glass-backdrop-blur: 24px;
     --glass-backdrop-color: saturate(185%);
+    /* Shown only without the shadow: a plain hairline, so the shape still reads on a plain page. */
+    --glass-rim: inset 0 0 0 0.5px var(--glass-edge), inset 0 0 0 0.5px var(--glass-outline);
     background-image: none;
     box-shadow: 0 10px 32px rgba(16, 24, 40, 0.07);
   }

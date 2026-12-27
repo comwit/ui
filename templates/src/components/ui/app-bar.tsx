@@ -103,9 +103,10 @@ type AppBarBackButtonProps = Omit<React.ComponentProps<typeof GlassButton>, 'chi
   children?: React.ReactNode
 }
 
-/** App-bar back button: 44px glass circle, no shadow, 28px chevron with stroke 2.5. */
+/** App-bar back button: 44px circle of blur glass, no shadow, 28px chevron with stroke 2.5. */
 function AppBarBackButton({
   icon = 'back',
+  glassVariant = 'blur',
   className,
   children,
   'aria-label': ariaLabel,
@@ -130,6 +131,7 @@ function AppBarBackButton({
   return (
     <GlassButton
       shape="circle"
+      glassVariant={glassVariant}
       shadow={false}
       aria-label={ariaLabel ?? uiText.back}
       className={cn('size-11 shrink-0', className)}

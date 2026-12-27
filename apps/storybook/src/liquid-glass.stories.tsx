@@ -172,6 +172,8 @@ function LiquidGlassStage() {
           <div className="flex gap-2">
             <GlassButton
               shape="circle"
+              glassVariant="blur"
+              shadow={false}
               className="size-11"
               aria-label="Notifications"
               onClick={() =>
@@ -182,7 +184,13 @@ function LiquidGlassStage() {
             </GlassButton>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <GlassButton shape="circle" className="size-11" aria-label="More">
+                <GlassButton
+                  shape="circle"
+                  glassVariant="blur"
+                  shadow={false}
+                  className="size-11"
+                  aria-label="More"
+                >
                   <MoreVerticalIcon className="size-5" />
                 </GlassButton>
               </DropdownMenuTrigger>
