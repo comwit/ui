@@ -9,8 +9,8 @@
  * - GlassButton: circular/pill button with a glass layer by default (app-bar back/floating action). It swells under
  *   the finger and leans after it.
  *
- * Variants: morphing (a solid slab that bends the page at its rim, default), blur (strong blur), frosted (dense film),
- * and fade (downward fade for app bars). shape="panel" is for surfaces that hold text: thinner, with more blur.
+ * Variants: morphing (a solid slab that bends the page at its rim, default), blur (strong blur, flat; the app-bar back
+ * button), frosted (dense film), and fade (downward fade for app bars). shape="panel" is for surfaces that hold text: thinner, with more blur.
  *
  * styles.css .glass* owns color, blur and shadow: --glass-blur for small controls, --glass-panel-blur for panels.
  * @comwit/ui useGlassLens traces the rim for the element's size and radius. Its reflections show in every browser;

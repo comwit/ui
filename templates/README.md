@@ -133,6 +133,13 @@ The templates require `@ssgoi/react` `^8.0.0`. The shell already used the 8.0 in
 - **`glass.tsx` and the theme.** The glass layer carries `data-glass-motion="surface"` and a `GlassButton`'s content `data-glass-motion="content"`, in place of the `glass-live` and `glass-live-content` classes and the `--glass-grow-*`, `--glass-shift-*` and `--glass-light` variables. The press light is the surface's `::after`.
 - A copy from before 0.17.0 keeps working on the new engine: the marker moves with the default pose and glass still swells, found by its old class names. Only the press light and the marker's lifted shadow are missing until the files above are updated.
 
+### Upgrading to 0.18.0
+
+The app-bar back button is `blur` glass by default: a flat circle that blurs what is behind it, without the bent rim and the reflections. The tab bar, floating buttons, menus and sheets keep `morphing`. An installed copy changes in two files:
+
+- **`app-bar.tsx`.** `AppBarBackButton`, and `FloatingBackButton` with it, passes `glassVariant="blur"`. For the previous look, set `glassVariant="morphing"` on the button. A `GlassButton` of your own in `AppBarActions` matches the back button with `glassVariant="blur" shadow={false}`.
+- **The theme.** `.glass-blur` without a shadow has a plain hairline in place of the rim, so the circle still shows on a plain page.
+
 ## Bottom sheets
 
 `bottom-sheet` rises from the bottom. Drag or tap its top handle to close. Dragging the body also moves the sheet when the body scroller is at the top. The `@comwit/ui` `BottomSheet` primitive owns dragging, distance/velocity thresholds, and nested-scroll handoff. The template maps `--sheet-drag` to translation and `--sheet-drag-progress` to scrim opacity. `popup.sheet()` opens the same sheet.
@@ -287,7 +294,7 @@ The same groups as the documentation gallery, with specialized Comwit experience
 
 - **Mobile apps:** app-shell (`AppShell`, `TabShell`, tab-bar, and route-boundary with router variants), app-screen (`AppScreen`, `DetailScreen`), app-group-layout (`AppGroupLayout`), app-bar, bottom-nav, page-transition, pull-to-refresh.
 - **Chat:** `Chat`, `ChatHeader`, virtualized `ChatMessages`, `ChatMessage`, `ChatBubble`, `ChatTyping`, `ChatComposer`, and related parts.
-- **Glass:** `Glass`, `GlassSurface`, `GlassButton`, dropdown-menu, popover. Dialogs, sheets, popups, and toasts use the same glass with a denser film above scrims. `--glass-blur` sets the blur of small controls and `--glass-panel-blur` that of surfaces with text; `blur`, `opacity`, and `tint` props override one instance. Every surface is clear by default; `glassVariant="frosted"` on an overlay gives long text a denser panel. Chromium bends the page at the rim; other browsers show the same light with a little more blur.
+- **Glass:** `Glass`, `GlassSurface`, `GlassButton`, dropdown-menu, popover. Dialogs, sheets, popups, and toasts use the same glass with a denser film above scrims. `--glass-blur` sets the blur of small controls and `--glass-panel-blur` that of surfaces with text; `blur`, `opacity`, and `tint` props override one instance. Every surface is clear by default, except the app-bar back button, which is `blur`; `glassVariant="frosted"` on an overlay gives long text a denser panel. Chromium bends the page at the rim; other browsers show the same light with a little more blur.
 - **Feedback:** toast (`Toaster`, `toast()`, `Toast`), `lib/popup` (confirm, alert, sheet), alert, empty-state.
 - **Pickers:** date-picker, time-picker, month-picker (desktop popovers/mobile sheets), calendar.
 - **Selection:** segmented-control, chip, checkbox, radio-group, pager.
